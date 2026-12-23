@@ -77,6 +77,26 @@ describe('AppComponent', () => {
     );
     expect(apiService.reshuffle).not.toHaveBeenCalled();
   });
+
+  it('adds an analyzed deck to the active planner without duplicates', () => {
+    const deck = { publicId: 'abc', name: 'Deck', folder: 'Active', format: null };
+    app.addAnalyzedDeck(deck);
+    expect(app.workflow).toBe('planning');
+    expect(app.collections.length).toBe(1);
+    expect(app.collections[0].url).toBe('https://www.moxfield.com/decks/abc');
+    expect(app.collections[0].is_source).toBeTrue();
+    app.addAnalyzedDeck(deck);
+    expect(app.collections.length).toBe(1);
+    expect(JSON.parse(localStorage.getItem(app.getProfileStorageKey()) || '[]').length).toBe(1);
+  });
+
+  it('reports a storage failure when adding an analyzed deck', () => {
+    spyOn(localStorage, 'setItem').and.throwError('Storage unavailable');
+    app.addAnalyzedDeck({ publicId: 'abc', name: 'Deck', folder: 'Active', format: null });
+    expect(app.collections.length).toBe(1);
+    expect(app.errorMessage).toContain('could not be saved');
+    expect(app.successMessage).toBe('');
+  });
 });
 
 function makeCollection(name: string, isSource: boolean): Collection {

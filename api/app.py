@@ -13,6 +13,9 @@ setup_logging()
 from models import Collection
 from services.shuffle_manager import ShuffleManager
 from services.moxfield_connector import MoxfieldConnector
+from services.redundancy import parse_collection, fetch_deck, analyze_decks
+from cloudscraper.exceptions import CloudflareException
+from requests.exceptions import RequestException
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +48,37 @@ def _log_request(response):
 def health_check():
     """Health check endpoint"""
     return jsonify({"status": "healthy"}), 200
+
+
+@app.post("/api/redundancy/import")
+def import_redundancy_collection():
+    try:
+        decks = parse_collection(request.get_json())
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"decks": decks})
+
+
+@app.post("/api/redundancy/deck")
+def fetch_redundancy_deck():
+    try:
+        deck = parse_collection({"decks": [request.get_json()]})[0]
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    try:
+        return jsonify(fetch_deck(deck))
+    except (RuntimeError, ValueError, TypeError, KeyError, RequestException, CloudflareException):
+        logger.exception("Could not retrieve deck %s", deck["publicId"])
+        return jsonify({"error": f"Could not retrieve public deck {deck['name']} from Moxfield."}), 502
+
+
+@app.post("/api/redundancy/analyze")
+def analyze_redundancy():
+    try:
+        decks = parse_collection(request.get_json(), require_cards=True)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(analyze_decks(decks))
 
 
 @app.route("/api/deck-name", methods=["POST"])

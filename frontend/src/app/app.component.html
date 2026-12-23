@@ -1,6 +1,6 @@
 <div class="container">
   <header>
-    <h1>{{ title }}</h1>
+    <h1>EDHRemixer</h1>
     <!-- Profile Selector -->
     <div class="profile-selector">
       <span class="profile-label">Profile:</span>
@@ -9,13 +9,21 @@
         class="profile-btn"
         [class.active]="currentProfile === profile"
         (click)="switchProfile(profile)"
-        [disabled]="loading"
+        [disabled]="loading || analysisLoading"
       >
         {{ profile }}
       </button>
     </div>
   </header>
 
+  <nav class="workflow-nav" aria-label="Workflow">
+    <button type="button" [class.active]="workflow === 'analysis'" [attr.aria-current]="workflow === 'analysis' ? 'page' : null" (click)="workflow = 'analysis'">1. Analyze redundancies</button>
+    <button type="button" [class.active]="workflow === 'planning'" [attr.aria-current]="workflow === 'planning' ? 'page' : null" (click)="workflow = 'planning'">2. Plan deck building</button>
+  </nav>
+
+  <app-redundancy [hidden]="workflow !== 'analysis'" [profile]="currentProfile" (busyChange)="analysisLoading = $event" (planDeck)="addAnalyzedDeck($event)"></app-redundancy>
+
+  <div [hidden]="workflow !== 'planning'">
   <!-- Alert Messages -->
   <div class="alerts" aria-live="polite">
     <div *ngIf="loading" class="alert alert-progress" role="status">
@@ -242,4 +250,5 @@
       </table>
     </div>
   </section>
+  </div>
 </div>

@@ -15,6 +15,34 @@ html, body {
   height: 100%;
 }
 
+.workflow-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.workflow-nav button {
+  padding: 10px 14px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  background: white;
+  color: #374151;
+  font: inherit;
+  cursor: pointer;
+}
+
+.workflow-nav button.active {
+  border-color: #3b82f6;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.workflow-nav button:focus-visible {
+  outline: 3px solid rgba(37, 99, 235, .45);
+  outline-offset: 2px;
+}
+
 app-root .btn:focus-visible,
 app-root .profile-btn:focus-visible,
 app-root .sortable:focus-visible,

@@ -1,0 +1,112 @@
+<section class="panel">
+  <h2>Analyze deck redundancies</h2>
+  <p>Import a Moxfield deck collection, select folders, and compare the public deck card lists before planning.</p>
+  <p>Paste a deck collection JSON response, or load a previous analyzer <code>collection.json</code> or <code>decks.json</code>. Saved deck lists are analyzed without fetching again.</p>
+  <label for="deck-extract">Deck collection JSON</label>
+  <textarea id="deck-extract" [(ngModel)]="extract" [disabled]="loading" placeholder='{"decks": [...]}'></textarea>
+  <div class="actions">
+    <label class="file-label">Choose JSON file <input type="file" accept=".json,application/json" (change)="readFile($event)" [disabled]="loading"></label>
+    <button type="button" class="primary" (click)="importCollection()" [disabled]="loading || !extract.trim()">Import collection</button>
+  </div>
+</section>
+
+<div class="message progress" *ngIf="loading" role="status">{{ progress }}</div>
+<div class="message error" *ngIf="error" role="alert">{{ error }}</div>
+<div class="message success" *ngIf="notice" role="status">{{ notice }}</div>
+
+<section class="panel" *ngIf="collection.length">
+  <h2>Load card lists</h2>
+  <p>Only decks in selected folders are fetched. A failed fetch keeps the previous results. Moxfield can block automated requests, including for public decks.</p>
+  <fieldset [disabled]="loading">
+    <legend>Folders to fetch</legend>
+    <div class="actions">
+      <button type="button" (click)="selectFetchFolders(true)">Select all</button>
+      <button type="button" (click)="selectFetchFolders(false)">Clear all</button>
+    </div>
+    <div class="folders">
+      <label *ngFor="let folder of folders"><input type="checkbox" [checked]="fetchFolders.has(folder.name)" (change)="setFolder(fetchFolders, folder.name, $event)"> {{ folder.name }} ({{ folder.count }})</label>
+    </div>
+  </fieldset>
+  <div class="actions">
+    <button type="button" class="primary" (click)="fetchSelected()" [disabled]="loading || !selectedFetchCount">Load selected decks</button>
+    <span>{{ selectedFetchCount }} of {{ collection.length }} decks selected</span>
+  </div>
+</section>
+
+<ng-container *ngIf="report">
+  <section class="panel">
+    <h2>Comparison filters</h2>
+    <p>Similarity excludes basic lands, including snow-covered basics and Wastes. Review Jaccard scores at 20% and above; 30% suggests strong overlap, though common staples may inflate scores.</p>
+    <div class="filter-grid">
+      <fieldset>
+        <legend>Decks to inspect</legend>
+        <div class="folders"><label *ngFor="let folder of reportFolders"><input type="checkbox" [checked]="inspectFolders.has(folder.name)" (change)="setFolder(inspectFolders, folder.name, $event)"> {{ folder.name }} ({{ folder.count }})</label></div>
+      </fieldset>
+      <fieldset>
+        <legend>Compare against</legend>
+        <div class="folders"><label *ngFor="let folder of reportFolders"><input type="checkbox" [checked]="compareFolders.has(folder.name)" (change)="setFolder(compareFolders, folder.name, $event)"> {{ folder.name }} ({{ folder.count }})</label></div>
+      </fieldset>
+    </div>
+    <p>{{ inspectDecks.length }} inspected decks · {{ compareDecks.length }} comparison decks · {{ pairs.length }} pairs · highest Jaccard {{ maxSimilarity | number:'1.1-1' }}%</p>
+  </section>
+
+  <div class="results">
+    <div>
+      <section class="panel">
+        <h2>Similarity matrix</h2>
+        <p *ngIf="pairs.length">Jaccard colors: 0% to {{ maxSimilarity | number:'1.1-1' }}% (highest displayed pair)</p>
+        <p *ngIf="!pairs.length">No deck pairs selected.</p>
+        <div class="matrix-wrap">
+          <table class="matrix">
+            <thead><tr><th scope="col">Inspected / compared</th><th scope="col" *ngFor="let deck of compareDecks">{{ deck.name }}</th></tr></thead>
+            <tbody><tr *ngFor="let row of matrix; let i = index">
+              <th scope="row">{{ inspectDecks[i].name }}</th>
+              <td *ngFor="let cell of row; let j = index">
+                <button *ngIf="cell.pair; else sameDeck" type="button" class="matrix-cell" [style.background]="cell.color" [style.color]="cell.textColor" [title]="(cell.pair.jaccard | number:'1.1-1') + '% Jaccard'" [attr.aria-label]="inspectDecks[i].name + ' compared with ' + compareDecks[j].name + ': ' + cell.pair.jaccard + '% Jaccard'" (click)="showPair(cell.pair, cell.leftId)">{{ cell.pair.jaccard | number:'1.0-0' }}</button>
+                <ng-template #sameDeck>—</ng-template>
+              </td>
+            </tr></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Most repeated cards in inspected decks</h2>
+        <p>Counts include basic lands.</p>
+        <table class="repeated"><thead><tr><th>Card</th><th>Decks</th></tr></thead><tbody>
+          <tr *ngFor="let card of repeated"><td>{{ card.name }}</td><td>{{ card.count }}</td></tr>
+          <tr *ngIf="!repeated.length"><td colspan="2">No repeated cards found.</td></tr>
+        </tbody></table>
+      </section>
+    </div>
+    <div>
+      <section class="panel">
+        <h2>Highest-overlap pairs</h2>
+        <p>Inspected deck × comparison deck</p>
+        <div class="actions">
+          <label>Search <input type="search" [(ngModel)]="search" (ngModelChange)="updateVisiblePairs()" placeholder="Deck or card"></label>
+          <label>Sort by <select [(ngModel)]="metric" (ngModelChange)="updateVisiblePairs()"><option value="jaccard">Jaccard</option><option value="cosine">Cosine</option></select></label>
+        </div>
+        <div class="pair-list">
+          <button type="button" class="pair" *ngFor="let pair of visiblePairs" (click)="showPair(pair, pair.leftId)">
+            <span><strong>{{ pair.leftName }} × {{ pair.rightName }}</strong><small>{{ pair.sharedCount }} shared nonbasic cards · {{ folderFor(pair.leftId) }} / {{ folderFor(pair.rightId) }}</small></span>
+            <strong>{{ pair[metric] | number:'1.1-1' }}%</strong>
+          </button>
+          <p *ngIf="!visiblePairs.length">No matching deck pairs.</p>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Pair detail</h2>
+        <ng-container *ngIf="selectedPair as pair; else noPair">
+          <h3>{{ pair.leftName }} × {{ pair.rightName }}</h3>
+          <p>{{ pair.sharedCount }} shared nonbasic cards · {{ pair.jaccard | number:'1.1-1' }}% Jaccard · {{ pair.cosine | number:'1.1-1' }}% cosine</p>
+          <div class="actions">
+            <button type="button" (click)="addToPlanner(pair.leftId)">Add {{ pair.leftName }} to planner</button>
+            <button type="button" (click)="addToPlanner(pair.rightId)">Add {{ pair.rightName }} to planner</button>
+          </div>
+          <div class="folders"><span class="chip" *ngFor="let card of pair.sharedCards">{{ card }}</span><span *ngIf="!pair.sharedCards.length">No shared cards.</span></div>
+        </ng-container>
+        <ng-template #noPair><p>Select a pair to inspect shared cards.</p></ng-template>
+      </section>
+    </div>
+  </div>
+</ng-container>

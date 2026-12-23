@@ -1,0 +1,286 @@
+import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { firstValueFrom } from 'rxjs';
+import { DeckMetadata, DeckPair, DeckWithCards, RedundancyReport } from '../models/redundancy.model';
+import { ApiService } from '../services/api.service';
+
+interface FolderCount {
+  name: string;
+  count: number;
+}
+
+interface MatrixCell {
+  leftId: string;
+  rightId: string;
+  pair: DeckPair | undefined;
+  color: string;
+  textColor: string;
+}
+
+@Component({
+  selector: 'app-redundancy',
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  templateUrl: './redundancy.component.html',
+  styleUrl: './redundancy.component.css',
+})
+export class RedundancyComponent implements OnChanges {
+  @Input() profile = 1;
+  @Output() busyChange = new EventEmitter<boolean>();
+  @Output() planDeck = new EventEmitter<DeckMetadata>();
+
+  extract = '';
+  collection: DeckMetadata[] = [];
+  report: RedundancyReport | null = null;
+  fetchFolders = new Set<string>();
+  inspectFolders = new Set<string>();
+  compareFolders = new Set<string>();
+  loading = false;
+  progress = '';
+  error = '';
+  notice = '';
+  metric: 'jaccard' | 'cosine' = 'jaccard';
+  search = '';
+  selectedPair: DeckPair | null = null;
+  pairs: DeckPair[] = [];
+  visiblePairs: DeckPair[] = [];
+  inspectDecks: DeckMetadata[] = [];
+  compareDecks: DeckMetadata[] = [];
+  matrix: MatrixCell[][] = [];
+  maxSimilarity = 0;
+  repeated: { name: string; count: number }[] = [];
+
+  constructor(private api: ApiService) {}
+
+  ngOnChanges(): void {
+    this.error = '';
+    this.notice = '';
+    this.extract = '';
+    this.collection = [];
+    this.report = null;
+    this.selectedPair = null;
+    let savedFolders: string[] | undefined;
+    try {
+      const stored = localStorage.getItem(this.storageKey);
+      if (stored) {
+        const state = JSON.parse(stored) as { collection: DeckMetadata[]; report: RedundancyReport | null; fetchFolders?: string[] };
+        if (!state || !Array.isArray(state.collection) ||
+            (state.report && (!Array.isArray(state.report.decks) || !Array.isArray(state.report.pairs))) ||
+            (state.fetchFolders && (!Array.isArray(state.fetchFolders) ||
+              state.fetchFolders.some((folder) => typeof folder !== 'string')))) {
+          throw new Error('Invalid saved redundancy data.');
+        }
+        this.collection = state.collection;
+        this.report = state.report;
+        savedFolders = state.fetchFolders;
+      }
+    } catch (error) {
+      console.error('Error loading redundancy data:', error);
+      this.error = 'Could not load saved redundancy data for this profile.';
+    }
+    const available = this.folders.map((folder) => folder.name);
+    this.fetchFolders = new Set(savedFolders ? savedFolders.filter((name) => available.includes(name)) : available);
+    this.resetReportFilters();
+  }
+
+  private get storageKey(): string {
+    return `edhremixer_redundancy_profile_${this.profile}`;
+  }
+
+  private save(): void {
+    try {
+      localStorage.setItem(this.storageKey, JSON.stringify({
+        collection: this.collection, report: this.report, fetchFolders: [...this.fetchFolders],
+      }));
+    } catch (error) {
+      console.error('Error saving redundancy data:', error);
+      this.error = 'Results are available now, but could not be saved in this browser.';
+    }
+  }
+
+  get folders(): FolderCount[] {
+    return this.countFolders(this.collection);
+  }
+
+  get reportFolders(): FolderCount[] {
+    return this.countFolders(this.report?.decks ?? []);
+  }
+
+  get selectedFetchCount(): number {
+    return this.collection.filter((deck) => this.fetchFolders.has(deck.folder)).length;
+  }
+
+  private countFolders(decks: DeckMetadata[]): FolderCount[] {
+    const counts = new Map<string, number>();
+    for (const deck of decks) counts.set(deck.folder, (counts.get(deck.folder) ?? 0) + 1);
+    return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  private setBusy(loading: boolean, progress = ''): void {
+    this.loading = loading;
+    this.progress = progress;
+    this.busyChange.emit(loading);
+  }
+
+  private errorText(error: unknown): string {
+    if (error instanceof HttpErrorResponse) return error.error?.error || error.message;
+    return error instanceof Error ? error.message : 'An unexpected error occurred.';
+  }
+
+  async readFile(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      this.extract = await file.text();
+      this.error = '';
+    } catch (error) {
+      this.error = `Could not read the file: ${this.errorText(error)}`;
+    } finally {
+      input.value = '';
+    }
+  }
+
+  async importCollection(): Promise<void> {
+    this.error = '';
+    this.notice = '';
+    this.setBusy(true, 'Importing deck collection…');
+    try {
+      const payload: unknown = JSON.parse(this.extract);
+      const imported = await firstValueFrom(this.api.importDecks(payload));
+      const rawDecks = (payload as { decks: unknown[] }).decks;
+      const hasCards = rawDecks.every((deck) =>
+        typeof deck === 'object' && deck !== null && 'cards' in deck
+      );
+      const report = hasCards ? await firstValueFrom(this.api.analyzeDecks(rawDecks)) : null;
+      this.collection = imported.decks;
+      this.report = report;
+      this.fetchFolders = new Set(this.folders.map((folder) => folder.name));
+      this.resetReportFilters();
+      this.extract = '';
+      this.notice = hasCards
+        ? `Imported ${imported.decks.length} decks with saved card lists.`
+        : `Imported ${imported.decks.length} decks. Choose folders to load their cards.`;
+      this.save();
+    } catch (error) {
+      this.error = `Import failed: ${this.errorText(error)}`;
+    } finally {
+      this.setBusy(false);
+    }
+  }
+
+  setFolder(set: Set<string>, name: string, event: Event): void {
+    if ((event.target as HTMLInputElement).checked) set.add(name);
+    else set.delete(name);
+    if (set !== this.fetchFolders) this.recompute();
+  }
+
+  selectFetchFolders(all: boolean): void {
+    this.fetchFolders = new Set(all ? this.folders.map((folder) => folder.name) : []);
+  }
+
+  async fetchSelected(): Promise<void> {
+    const selected = this.collection.filter((deck) => this.fetchFolders.has(deck.folder));
+    if (!selected.length) {
+      this.error = 'Select at least one folder to load.';
+      return;
+    }
+    this.error = '';
+    this.notice = '';
+    this.setBusy(true);
+    try {
+      const decks: DeckWithCards[] = [];
+      for (const deck of selected) {
+        this.progress = `Loading ${decks.length + 1} of ${selected.length}: ${deck.name}`;
+        decks.push(await firstValueFrom(this.api.fetchDeck(deck)));
+      }
+      this.progress = 'Analyzing decks…';
+      const report = await firstValueFrom(this.api.analyzeDecks(decks));
+      this.report = report;
+      this.resetReportFilters();
+      this.notice = `Analyzed ${decks.length} decks.`;
+      this.save();
+    } catch (error) {
+      this.error = `Loading failed: ${this.errorText(error)} Previous results were kept.`;
+    } finally {
+      this.setBusy(false);
+    }
+  }
+
+  private resetReportFilters(): void {
+    const folders = this.reportFolders.map((folder) => folder.name);
+    this.inspectFolders = new Set(folders);
+    this.compareFolders = new Set(folders);
+    this.selectedPair = null;
+    this.recompute();
+  }
+
+  private orient(pair: DeckPair, leftId: string): DeckPair {
+    return pair.leftId === leftId ? pair : {
+      ...pair, leftId: pair.rightId, rightId: pair.leftId,
+      leftName: pair.rightName, rightName: pair.leftName,
+    };
+  }
+
+  recompute(): void {
+    const decks = this.report?.decks ?? [];
+    this.inspectDecks = decks.filter((deck) => this.inspectFolders.has(deck.folder));
+    this.compareDecks = decks.filter((deck) => this.compareFolders.has(deck.folder));
+    const inspect = new Set(this.inspectDecks.map((deck) => deck.publicId));
+    const compare = new Set(this.compareDecks.map((deck) => deck.publicId));
+    this.pairs = (this.report?.pairs ?? []).filter((pair) =>
+      (inspect.has(pair.leftId) && compare.has(pair.rightId)) ||
+      (inspect.has(pair.rightId) && compare.has(pair.leftId))
+    ).map((pair) => inspect.has(pair.leftId) && compare.has(pair.rightId)
+      ? pair : this.orient(pair, pair.rightId));
+    this.maxSimilarity = this.pairs.reduce((max, pair) => Math.max(max, pair.jaccard), 0);
+    const pairs = new Map(this.pairs.map((pair) => [this.pairKey(pair.leftId, pair.rightId), pair]));
+    this.matrix = this.inspectDecks.map((left) => this.compareDecks.map((right) => {
+      const pair = left.publicId === right.publicId ? undefined : pairs.get(this.pairKey(left.publicId, right.publicId));
+      const intensity = this.maxSimilarity && pair ? pair.jaccard / this.maxSimilarity * 100 : 0;
+      return {
+        leftId: left.publicId, rightId: right.publicId, pair,
+        color: `hsl(${145 + intensity * 0.8}, 55%, ${96 - intensity * 0.48}%)`,
+        textColor: intensity >= 91 ? '#fff' : '#000',
+      };
+    }));
+    const counts = new Map<string, number>();
+    for (const deck of decks.filter((item) => inspect.has(item.publicId))) {
+      for (const card of Object.keys(deck.cards)) counts.set(card, (counts.get(card) ?? 0) + 1);
+    }
+    this.repeated = [...counts].filter(([, count]) => count > 1)
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 100);
+    if (this.selectedPair) {
+      this.selectedPair = pairs.get(this.pairKey(this.selectedPair.leftId, this.selectedPair.rightId)) ?? null;
+    }
+    this.updateVisiblePairs();
+  }
+
+  private pairKey(left: string, right: string): string {
+    return [left, right].sort().join('|');
+  }
+
+  updateVisiblePairs(): void {
+    const query = this.search.trim().toLowerCase();
+    this.visiblePairs = this.pairs.filter((pair) => !query ||
+      pair.leftName.toLowerCase().includes(query) || pair.rightName.toLowerCase().includes(query) ||
+      pair.sharedCards.some((card) => card.includes(query)))
+      .sort((a, b) => b[this.metric] - a[this.metric] || b.sharedCount - a.sharedCount).slice(0, 100);
+  }
+
+  showPair(pair: DeckPair | undefined, leftId: string): void {
+    if (pair) this.selectedPair = this.orient(pair, leftId);
+  }
+
+  folderFor(id: string): string {
+    return this.report?.decks.find((deck) => deck.publicId === id)?.folder ?? '';
+  }
+
+  addToPlanner(id: string): void {
+    const deck = this.report?.decks.find((item) => item.publicId === id);
+    if (deck) this.planDeck.emit(deck);
+  }
+}

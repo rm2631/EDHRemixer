@@ -20,11 +20,37 @@ This application consists of two main components:
 
 ## Features
 
+- **Deck Redundancy**: Import a Moxfield deck collection, select folders before fetching public decks, and compare card overlap.
 - **Collection Management**: Add and manage Moxfield decks and binders
 - **Type Classification**: Mark collections as Source or Target
 - **Reshuffle Engine**: Optimally redistribute cards between collections
 - **Sortable Interface**: Sort collections by name, URL, or type
 - **Excel Export**: Download reshuffled collection data as Excel files
+
+## Workflow
+
+1. In **Analyze redundancies**, paste a Moxfield JSON response containing a
+   `decks` array, or choose a saved JSON file. Each deck needs a `publicId` and
+   `name`; its `folder` is optional. Select folders before loading their public
+   card lists. Mainboard, commander, companion, sideboard, and maybeboard cards
+   are included. A failed fetch leaves the previous results intact.
+2. Filter the decks to inspect independently from the decks to compare. Jaccard
+   and quantity-aware cosine similarity exclude basic lands, including Wastes and
+   snow-covered basics. Review Jaccard scores of 20% or more; 30% suggests strong
+   overlap, although common staples can inflate the score. Matrix colors scale
+   to the highest displayed Jaccard score. Repeated-card counts include basics.
+3. From a pair's details, add either deck to **Plan deck building**. It is
+   initially a source; change its role as needed before running the reshuffle.
+   Updating the collection and checking the resulting changes remain manual.
+
+To migrate data from the standalone analyzer, choose its
+`data\collection.json` to fetch cards again, or `data\decks.json` to restore
+and analyze the already-fetched card lists without fetching. The old files are
+not changed. Imported metadata and analysis results are stored in the browser,
+separately for each profile; browser storage is device- and browser-specific.
+The imported data is sent to the configured Flask backend for validation and
+analysis. Public deck requests are made by that backend and may be blocked by
+Moxfield.
 
 ## Development Setup
 
@@ -132,6 +158,9 @@ No additional environment variables are required for basic operation. All Moxfie
   - Body: `{"url": "https://www.moxfield.com/decks/..."}`
 - `POST /api/reshuffle` - Process card redistribution
   - Body: Array of collections with `name`, `url`, and `is_source` fields
+- `POST /api/redundancy/import` - Validate a deck collection extract
+- `POST /api/redundancy/deck` - Load one public deck's card lists
+- `POST /api/redundancy/analyze` - Compare decks with card lists
 
 ## Project Structure
 

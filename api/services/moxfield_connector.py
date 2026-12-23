@@ -27,7 +27,7 @@ class MoxfieldConnector:
         )
 
     @staticmethod
-    def _get(url: str, what: str, id: str, params: dict | None = None):
+    def _get(url: str, what: str, id: str, params: dict | None = None, **request_options):
         retries = MoxfieldConnector.RETRIES
         for attempt in range(1, retries + 1):
             try:
@@ -39,6 +39,7 @@ class MoxfieldConnector:
                     attempt=attempt,
                     max_attempts=retries,
                     params=params,
+                    **request_options,
                 )
                 if response.status_code == 200:
                     return response
@@ -50,7 +51,18 @@ class MoxfieldConnector:
                 logger.warning("Retrying %s fetch in %.1fs (id=%s)", what, delay, id)
                 sleep(delay)
         logger.error("Giving up fetching %s (id=%s)", what, id)
-        raise Exception(f"Failed to fetch {what}")
+        raise RuntimeError(f"Failed to fetch {what}")
+
+    @staticmethod
+    def get_deck_details(id: str) -> dict:
+        response = MoxfieldConnector._get(
+            "https://api2.moxfield.com/v3/decks/all/" + id,
+            "deck content",
+            id,
+            timeout=15,
+            allow_redirects=False,
+        )
+        return response.json()
 
     @staticmethod
     def _unpack_response(cards) -> list:

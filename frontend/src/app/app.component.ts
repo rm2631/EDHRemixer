@@ -4,13 +4,15 @@ import { FormsModule } from '@angular/forms';
 import { HttpClientModule } from '@angular/common/http';
 import { Collection } from './models/collection.model';
 import { ApiService } from './services/api.service';
+import { DeckMetadata } from './models/redundancy.model';
+import { RedundancyComponent } from './redundancy/redundancy.component';
 
 type SortColumn = 'name' | 'url' | 'type';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, FormsModule, HttpClientModule],
+  imports: [CommonModule, FormsModule, HttpClientModule, RedundancyComponent],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css',
 })
@@ -25,6 +27,8 @@ export class AppComponent {
   successMessage: string = '';
   sortColumn: SortColumn | null = null;
   sortAscending: boolean = true;
+  workflow: 'analysis' | 'planning' = 'analysis';
+  analysisLoading = false;
 
   // Profile management
   currentProfile: number = 1;
@@ -70,6 +74,35 @@ export class AppComponent {
     this.saveCurrentProfile();
     this.loadCollections();
     this.successMessage = `Switched to Profile ${profileNumber}`;
+    this.clearMessages();
+  }
+
+  addAnalyzedDeck(deck: DeckMetadata): void {
+    const alreadyAdded = this.collections.some((collection) =>
+      collection.url.match(/\/decks\/([^/?#]+)/i)?.[1] === deck.publicId
+    );
+    let saved = true;
+    if (!alreadyAdded) {
+      this.collections.push({
+        name: deck.name,
+        url: `https://www.moxfield.com/decks/${deck.publicId}`,
+        is_source: true,
+        priority: 3,
+        active: true,
+        include_sideboard: false,
+      });
+      saved = this.saveCollections();
+    }
+    this.workflow = 'planning';
+    if (!saved) {
+      this.successMessage = '';
+      this.errorMessage = `${deck.name} was added in memory but could not be saved in this browser.`;
+      return;
+    }
+    this.errorMessage = '';
+    this.successMessage = alreadyAdded
+      ? `${deck.name} is already in this profile.`
+      : `Added ${deck.name} as a source. Adjust its role for your plan.`;
     this.clearMessages();
   }
 
@@ -121,14 +154,16 @@ export class AppComponent {
     }
   }
 
-  private saveCollections(): void {
+  private saveCollections(): boolean {
     try {
       localStorage.setItem(
         this.getProfileStorageKey(),
         JSON.stringify(this.collections)
       );
+      return true;
     } catch (error) {
       console.error('Error saving collections to localStorage:', error);
+      return false;
     }
   }
 
