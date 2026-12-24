@@ -61,6 +61,22 @@ class RedundancyTests(unittest.TestCase):
         pair = analyze_decks(decks)["pairs"][0]
         self.assertEqual((pair["jaccard"], pair["cosine"], pair["sharedCards"]), (0, 0, []))
 
+    def test_basic_land_counts_do_not_change_comparison_metrics(self):
+        decks = [
+            {"publicId": "a", "name": "A", "cards": {"Sol Ring": 2, "Signet": 1}},
+            {"publicId": "b", "name": "B", "cards": {"Sol Ring": 1, "Ritual": 1}},
+        ]
+        expected = analyze_decks(decks)["pairs"][0]
+        basics = [
+            "Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes",
+            "Snow-Covered Plains", "Snow-Covered Island", "Snow-Covered Swamp",
+            "Snow-Covered Mountain", "Snow-Covered Forest",
+        ]
+        for i, deck in enumerate(decks):
+            deck["cards"].update({f"  {name.upper()}  ": (i + 1) * 10 for name in basics})
+        actual = analyze_decks(decks)["pairs"][0]
+        self.assertEqual(actual, expected)
+
 
 if __name__ == "__main__":
     unittest.main()

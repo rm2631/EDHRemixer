@@ -186,24 +186,32 @@ describe('RedundancyComponent', () => {
     component.recompute();
     expect(component.deckSummaries.map(({ deck, comparisons, average, min, max }) =>
       [deck.name, comparisons, average, min, max])).toEqual([
-      ['Alpha', 2, 20, 0, 40],
       ['Beta', 2, 25, 10, 40],
+      ['Alpha', 2, 20, 0, 40],
       ['Gamma', 2, 5, 0, 10],
     ]);
     fixture.detectChanges();
     const firstRow = fixture.nativeElement.querySelector('.summary-wrap tbody tr') as HTMLTableRowElement;
     expect(Array.from(firstRow.cells).map((cell) => cell.textContent?.trim()))
-      .toEqual(['Alpha', '2', '20.0%', '0.0%', '40.0%']);
+      .toEqual(['Beta', '2', '25.0%', '10.0%', '40.0%']);
 
     component.compareFolders = new Set(['A']);
     component.recompute();
-    expect(component.deckSummaries.map(({ comparisons, average, min, max }) =>
-      [comparisons, average, min, max])).toEqual([
-      [0, null, null, null], [1, 40, 40, 40], [1, 0, 0, 0],
+    expect(component.deckSummaries.map(({ deck, comparisons, average, min, max }) =>
+      [deck.name, comparisons, average, min, max])).toEqual([
+      ['Beta', 1, 40, 40, 40], ['Gamma', 1, 0, 0, 0], ['Alpha', 0, null, null, null],
     ]);
     fixture.detectChanges();
-    expect(Array.from((fixture.nativeElement.querySelector('.summary-wrap tbody tr') as HTMLTableRowElement).cells)
-      .map((cell) => cell.textContent?.trim())).toEqual(['Alpha', '0', '—', '—', '—']);
+    const order = fixture.nativeElement.querySelector('.panel select') as HTMLSelectElement;
+    order.value = 'least';
+    order.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(component.deckSummaries.map(({ deck }) => deck.name)).toEqual(['Gamma', 'Beta', 'Alpha']);
+    const rows = fixture.nativeElement.querySelectorAll('.summary-wrap tbody tr') as NodeListOf<HTMLTableRowElement>;
+    expect(Array.from(rows[0].cells).map((cell) => cell.textContent?.trim()))
+      .toEqual(['Gamma', '1', '0.0%', '0.0%', '0.0%']);
+    expect(Array.from(rows[2].cells).map((cell) => cell.textContent?.trim()))
+      .toEqual(['Alpha', '0', '—', '—', '—']);
 
     component.inspectFolders.clear();
     component.recompute();

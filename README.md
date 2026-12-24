@@ -39,8 +39,9 @@ This application consists of two main components:
    snow-covered basics. Review Jaccard scores of 20% or more; 30% suggests strong
    overlap, although common staples can inflate the score. Matrix colors scale
    to the highest displayed Jaccard score. Repeated-card counts include basics.
-   The inspected-deck summary shows average, minimum, and maximum Jaccard scores
-   against the selected comparison decks, excluding each deck itself.
+   The inspected-deck summary ranks decks by average Jaccard score against
+   selected comparison decks, with most- and least-similar ordering. It also
+   shows minimum and maximum scores; self-comparisons and basic lands are excluded.
    Select **Clear analysis** to remove the saved results and return to the setup
    cards; the imported collection and selected fetch folders are kept.
 3. From a pair's details, add either deck to **Plan deck building**. It is

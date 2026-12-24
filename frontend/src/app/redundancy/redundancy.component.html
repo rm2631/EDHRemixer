@@ -53,7 +53,10 @@
 
   <section class="panel">
     <h2>Inspected deck summary</h2>
-    <p>Jaccard scores against the selected comparison decks; a deck is not compared with itself.</p>
+    <p>Ranked by average Jaccard similarity to the selected comparison decks. Basic lands and self-comparisons are excluded; higher scores mean greater similarity.</p>
+    <div class="actions">
+      <label>Order <select [(ngModel)]="summaryOrder" (ngModelChange)="sortDeckSummaries()"><option value="most">Most similar first</option><option value="least">Least similar first</option></select></label>
+    </div>
     <div class="summary-wrap">
       <table>
         <thead><tr><th scope="col">Inspected deck</th><th scope="col">Comparisons</th><th scope="col">Average</th><th scope="col">Minimum</th><th scope="col">Maximum</th></tr></thead>

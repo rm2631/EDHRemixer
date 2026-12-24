@@ -51,6 +51,7 @@ export class RedundancyComponent implements OnInit {
   error = '';
   notice = '';
   metric: 'jaccard' | 'cosine' = 'jaccard';
+  summaryOrder: 'most' | 'least' = 'most';
   search = '';
   selectedPair: DeckPair | null = null;
   pairs: DeckPair[] = [];
@@ -322,6 +323,7 @@ export class RedundancyComponent implements OnInit {
         max: scores.length ? scores.reduce((max, score) => Math.max(max, score)) : null,
       };
     });
+    this.sortDeckSummaries();
     const counts = new Map<string, number>();
     for (const deck of decks.filter((item) => inspect.has(item.publicId))) {
       for (const card of Object.keys(deck.cards)) counts.set(card, (counts.get(card) ?? 0) + 1);
@@ -333,6 +335,17 @@ export class RedundancyComponent implements OnInit {
       this.selectedPair = pairs.get(this.pairKey(this.selectedPair.leftId, this.selectedPair.rightId)) ?? null;
     }
     this.updateVisiblePairs();
+  }
+
+  sortDeckSummaries(): void {
+    this.deckSummaries.sort((a, b) => {
+      if (a.average === null && b.average !== null) return 1;
+      if (a.average !== null && b.average === null) return -1;
+      const difference = (a.average ?? 0) - (b.average ?? 0);
+      return (this.summaryOrder === 'most' ? -difference : difference)
+        || a.deck.name.localeCompare(b.deck.name)
+        || a.deck.publicId.localeCompare(b.deck.publicId);
+    });
   }
 
   private pairKey(left: string, right: string): string {
