@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { DeckMetadata, RedundancyReport } from '../models/redundancy.model';
 import { ApiService } from '../services/api.service';
 import { RedundancyComponent } from './redundancy.component';
@@ -68,6 +68,81 @@ describe('RedundancyComponent', () => {
     expect(component.report).toEqual(report);
   }));
 
+  it('hides setup after analysis and restores it when the saved report is cleared', fakeAsync(() => {
+    component.extract = JSON.stringify({ decks });
+    component.importCollection();
+    tick();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Analyze deck redundancies');
+    expect(fixture.nativeElement.textContent).toContain('Load card lists');
+
+    component.fetchSelected();
+    tick();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('Analyze deck redundancies');
+    expect(fixture.nativeElement.textContent).not.toContain('Load card lists');
+
+    const clearButton = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+      .find((button) => button.textContent?.trim() === 'Clear analysis');
+    expect(clearButton).toBeDefined();
+    clearButton!.click();
+    tick();
+    fixture.detectChanges();
+    expect(component.report).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Analyze deck redundancies');
+    expect(fixture.nativeElement.textContent).toContain('Load card lists');
+    expect(api.saveRedundancyState).toHaveBeenCalledWith({
+      collection: decks, report: null, fetchFolders: ['A', 'B'],
+    });
+
+    api.getRedundancyState.and.returnValue(of({ collection: decks, report: null, fetchFolders: ['A', 'B'] }));
+    const restored = TestBed.createComponent(RedundancyComponent);
+    restored.detectChanges();
+    expect(restored.componentInstance.report).toBeNull();
+    expect(restored.nativeElement.textContent).toContain('Load card lists');
+  }));
+
+  it('keeps the report visible when clearing fails', fakeAsync(() => {
+    component.collection = decks;
+    component.report = report;
+    api.saveRedundancyState.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 500, error: { error: 'Storage unavailable' } }))
+    );
+    component.clearAnalysis();
+    tick();
+    fixture.detectChanges();
+    expect(component.report).toBe(report);
+    expect(component.error).toContain('Storage unavailable');
+    expect(fixture.nativeElement.textContent).not.toContain('Analyze deck redundancies');
+    expect(fixture.nativeElement.textContent).toContain('Clear analysis');
+  }));
+
+  it('hides setup when a completed analysis is restored', () => {
+    api.getRedundancyState.and.returnValue(of({ collection: decks, report, fetchFolders: ['A', 'B'] }));
+    const restored = TestBed.createComponent(RedundancyComponent);
+    restored.detectChanges();
+    expect(restored.nativeElement.textContent).not.toContain('Analyze deck redundancies');
+    expect(restored.nativeElement.textContent).not.toContain('Load card lists');
+    expect(restored.nativeElement.textContent).toContain('Clear analysis');
+  });
+
+  it('waits for an earlier save before clearing the report', fakeAsync(() => {
+    const pending = new Subject<unknown>();
+    api.saveRedundancyState.and.returnValues(pending, of({}));
+    component.extract = JSON.stringify({ decks: report.decks });
+    component.importCollection();
+    tick();
+    expect(component.report).toEqual(report);
+    component.clearAnalysis();
+    tick();
+    expect(api.saveRedundancyState.calls.count()).toBe(1);
+    pending.next({});
+    pending.complete();
+    tick();
+    expect(api.saveRedundancyState.calls.count()).toBe(2);
+    expect(component.report).toBeNull();
+  }));
+
   it('keeps the previous report if a deck fetch fails', fakeAsync(() => {
     component.collection = decks;
     component.report = report;
@@ -98,5 +173,41 @@ describe('RedundancyComponent', () => {
     component.recompute();
     expect(component.maxSimilarity).toBe(0);
     expect(component.pairs).toEqual([]);
+  });
+
+  it('summarizes each inspected deck against selected comparison decks', () => {
+    component.report = {
+      ...report,
+      pairs: report.pairs.map((pair) => pair.leftId === 'a' && pair.rightId === 'c'
+        ? { ...pair, jaccard: 0 } : pair),
+    };
+    component.inspectFolders = new Set(['A', 'B']);
+    component.compareFolders = new Set(['A', 'B']);
+    component.recompute();
+    expect(component.deckSummaries.map(({ deck, comparisons, average, min, max }) =>
+      [deck.name, comparisons, average, min, max])).toEqual([
+      ['Alpha', 2, 20, 0, 40],
+      ['Beta', 2, 25, 10, 40],
+      ['Gamma', 2, 5, 0, 10],
+    ]);
+    fixture.detectChanges();
+    const firstRow = fixture.nativeElement.querySelector('.summary-wrap tbody tr') as HTMLTableRowElement;
+    expect(Array.from(firstRow.cells).map((cell) => cell.textContent?.trim()))
+      .toEqual(['Alpha', '2', '20.0%', '0.0%', '40.0%']);
+
+    component.compareFolders = new Set(['A']);
+    component.recompute();
+    expect(component.deckSummaries.map(({ comparisons, average, min, max }) =>
+      [comparisons, average, min, max])).toEqual([
+      [0, null, null, null], [1, 40, 40, 40], [1, 0, 0, 0],
+    ]);
+    fixture.detectChanges();
+    expect(Array.from((fixture.nativeElement.querySelector('.summary-wrap tbody tr') as HTMLTableRowElement).cells)
+      .map((cell) => cell.textContent?.trim())).toEqual(['Alpha', '0', '—', '—', '—']);
+
+    component.inspectFolders.clear();
+    component.recompute();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.summary-wrap').textContent).toContain('No inspected decks selected.');
   });
 });

@@ -19,6 +19,14 @@ interface MatrixCell {
   textColor: string;
 }
 
+interface DeckSummary {
+  deck: DeckMetadata;
+  comparisons: number;
+  average: number | null;
+  min: number | null;
+  max: number | null;
+}
+
 @Component({
   selector: 'app-redundancy',
   standalone: true,
@@ -30,6 +38,7 @@ export class RedundancyComponent implements OnInit {
   @Output() busyChange = new EventEmitter<boolean>();
   @Output() planDeck = new EventEmitter<DeckMetadata>();
   private stateLoaded = false;
+  private pendingSave: Promise<void> = Promise.resolve();
 
   extract = '';
   collection: DeckMetadata[] = [];
@@ -49,6 +58,7 @@ export class RedundancyComponent implements OnInit {
   inspectDecks: DeckMetadata[] = [];
   compareDecks: DeckMetadata[] = [];
   matrix: MatrixCell[][] = [];
+  deckSummaries: DeckSummary[] = [];
   maxSimilarity = 0;
   repeated: { name: string; count: number }[] = [];
 
@@ -115,16 +125,39 @@ export class RedundancyComponent implements OnInit {
     }).subscribe();
   }
 
-  private save(): void {
-    this.api.saveRedundancyState({
+  private persistState(report: RedundancyReport | null): Promise<void> {
+    const state = {
       collection: this.collection,
-      report: this.report,
+      report,
       fetchFolders: [...this.fetchFolders],
-    }).subscribe({
-      error: (error) => {
-        this.error = `Results are available now, but could not be saved: ${this.errorText(error)}`;
-      },
+    };
+    const save = this.pendingSave.then(async () => {
+      await firstValueFrom(this.api.saveRedundancyState(state));
     });
+    this.pendingSave = save.catch(() => {});
+    return save;
+  }
+
+  private save(): void {
+    void this.persistState(this.report).catch((error: unknown) => {
+      this.error = `Results are available now, but could not be saved: ${this.errorText(error)}`;
+    });
+  }
+
+  async clearAnalysis(): Promise<void> {
+    this.error = '';
+    this.notice = '';
+    this.setBusy(true, 'Clearing analysis…');
+    try {
+      await this.persistState(null);
+      this.report = null;
+      this.resetReportFilters();
+      this.notice = 'Analysis cleared. Your imported collection and folder selection were kept.';
+    } catch (error) {
+      this.error = `Could not clear the analysis: ${this.errorText(error)}`;
+    } finally {
+      this.setBusy(false);
+    }
   }
 
   get folders(): FolderCount[] {
@@ -279,6 +312,16 @@ export class RedundancyComponent implements OnInit {
         textColor: intensity >= 91 ? '#fff' : '#000',
       };
     }));
+    this.deckSummaries = this.matrix.map((row, index) => {
+      const scores = row.flatMap((cell) => cell.pair ? [cell.pair.jaccard] : []);
+      return {
+        deck: this.inspectDecks[index],
+        comparisons: scores.length,
+        average: scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null,
+        min: scores.length ? scores.reduce((min, score) => Math.min(min, score)) : null,
+        max: scores.length ? scores.reduce((max, score) => Math.max(max, score)) : null,
+      };
+    });
     const counts = new Map<string, number>();
     for (const deck of decks.filter((item) => inspect.has(item.publicId))) {
       for (const card of Object.keys(deck.cards)) counts.set(card, (counts.get(card) ?? 0) + 1);

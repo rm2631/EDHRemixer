@@ -1,4 +1,4 @@
-<section class="panel">
+<section class="panel" *ngIf="!report">
   <h2>Analyze deck redundancies</h2>
   <p>Import a Moxfield deck collection, select folders, and compare the public deck card lists before planning.</p>
   <p>Paste a deck collection JSON response, or load a previous analyzer <code>collection.json</code> or <code>decks.json</code>. Saved deck lists are analyzed without fetching again.</p>
@@ -14,7 +14,7 @@
 <div class="message error" *ngIf="error" role="alert">{{ error }}</div>
 <div class="message success" *ngIf="notice" role="status">{{ notice }}</div>
 
-<section class="panel" *ngIf="collection.length">
+<section class="panel" *ngIf="collection.length && !report">
   <h2>Load card lists</h2>
   <p>Only decks in selected folders are fetched. A failed fetch keeps the previous results. Moxfield can block automated requests, including for public decks.</p>
   <fieldset [disabled]="loading">
@@ -36,6 +36,7 @@
 <ng-container *ngIf="report">
   <section class="panel">
     <h2>Comparison filters</h2>
+    <button type="button" (click)="clearAnalysis()" [disabled]="loading">Clear analysis</button>
     <p>Similarity excludes basic lands, including snow-covered basics and Wastes. Review Jaccard scores at 20% and above; 30% suggests strong overlap, though common staples may inflate scores.</p>
     <div class="filter-grid">
       <fieldset>
@@ -48,6 +49,26 @@
       </fieldset>
     </div>
     <p>{{ inspectDecks.length }} inspected decks · {{ compareDecks.length }} comparison decks · {{ pairs.length }} pairs · highest Jaccard {{ maxSimilarity | number:'1.1-1' }}%</p>
+  </section>
+
+  <section class="panel">
+    <h2>Inspected deck summary</h2>
+    <p>Jaccard scores against the selected comparison decks; a deck is not compared with itself.</p>
+    <div class="summary-wrap">
+      <table>
+        <thead><tr><th scope="col">Inspected deck</th><th scope="col">Comparisons</th><th scope="col">Average</th><th scope="col">Minimum</th><th scope="col">Maximum</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let summary of deckSummaries">
+            <th scope="row">{{ summary.deck.name }}</th>
+            <td>{{ summary.comparisons }}</td>
+            <td>{{ summary.average === null ? '—' : (summary.average | number:'1.1-1') + '%' }}</td>
+            <td>{{ summary.min === null ? '—' : (summary.min | number:'1.1-1') + '%' }}</td>
+            <td>{{ summary.max === null ? '—' : (summary.max | number:'1.1-1') + '%' }}</td>
+          </tr>
+          <tr *ngIf="!deckSummaries.length"><td colspan="5">No inspected decks selected.</td></tr>
+        </tbody>
+      </table>
+    </div>
   </section>
 
   <div class="results">
