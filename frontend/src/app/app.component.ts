@@ -30,58 +30,44 @@ export class AppComponent {
   workflow: 'analysis' | 'planning' = 'analysis';
   analysisLoading = false;
 
-  // Profile management
-  currentProfile: number = 1;
-  profiles: number[] = [1, 2, 3];
-  private readonly STORAGE_KEY_PREFIX = 'edhremixer_collections_profile_';
-  private readonly CURRENT_PROFILE_KEY = 'edhremixer_current_profile';
-
   constructor(private apiService: ApiService) {
-    this.loadCurrentProfile();
     this.loadCollections();
+    this.loadUiState();
   }
 
-  private loadCurrentProfile(): void {
-    try {
-      const stored = localStorage.getItem(this.CURRENT_PROFILE_KEY);
-      if (stored) {
-        const profile = parseInt(stored, 10);
-        if (this.profiles.includes(profile)) {
-          this.currentProfile = profile;
+  private loadUiState(): void {
+    this.apiService.getUiState().subscribe({
+      next: (state) => {
+        if (state['workflow'] === 'analysis' || state['workflow'] === 'planning') {
+          this.workflow = state['workflow'];
         }
-      }
-    } catch (error) {
-      console.error('Error loading current profile:', error);
-    }
+        if (state['sortColumn'] === 'name' || state['sortColumn'] === 'url' || state['sortColumn'] === 'type') {
+          this.sortColumn = state['sortColumn'];
+        }
+        if (typeof state['sortAscending'] === 'boolean') {
+          this.sortAscending = state['sortAscending'];
+        }
+      },
+    });
   }
 
-  private saveCurrentProfile(): void {
-    try {
-      localStorage.setItem(
-        this.CURRENT_PROFILE_KEY,
-        this.currentProfile.toString()
-      );
-    } catch (error) {
-      console.error('Error saving current profile:', error);
-    }
+  setWorkflow(workflow: 'analysis' | 'planning'): void {
+    this.workflow = workflow;
+    this.saveUiState();
   }
 
-  switchProfile(profileNumber: number): void {
-    if (this.currentProfile === profileNumber) {
-      return;
-    }
-    this.currentProfile = profileNumber;
-    this.saveCurrentProfile();
-    this.loadCollections();
-    this.successMessage = `Switched to Profile ${profileNumber}`;
-    this.clearMessages();
+  private saveUiState(): void {
+    this.apiService.saveUiState({
+      workflow: this.workflow,
+      sortColumn: this.sortColumn,
+      sortAscending: this.sortAscending,
+    }).subscribe();
   }
 
   addAnalyzedDeck(deck: DeckMetadata): void {
     const alreadyAdded = this.collections.some((collection) =>
       collection.url.match(/\/decks\/([^/?#]+)/i)?.[1] === deck.publicId
     );
-    let saved = true;
     if (!alreadyAdded) {
       this.collections.push({
         name: deck.name,
@@ -91,23 +77,14 @@ export class AppComponent {
         active: true,
         include_sideboard: false,
       });
-      saved = this.saveCollections();
+      this.saveCollections();
     }
     this.workflow = 'planning';
-    if (!saved) {
-      this.successMessage = '';
-      this.errorMessage = `${deck.name} was added in memory but could not be saved in this browser.`;
-      return;
-    }
     this.errorMessage = '';
     this.successMessage = alreadyAdded
-      ? `${deck.name} is already in this profile.`
+      ? `${deck.name} is already in the collection.`
       : `Added ${deck.name} as a source. Adjust its role for your plan.`;
     this.clearMessages();
-  }
-
-  getProfileStorageKey(): string {
-    return `${this.STORAGE_KEY_PREFIX}${this.currentProfile}`;
   }
 
   get activeSourceCollections(): Collection[] {
@@ -131,40 +108,29 @@ export class AppComponent {
   }
 
   private loadCollections(): void {
-    try {
-      const stored = localStorage.getItem(this.getProfileStorageKey());
-      if (stored) {
-        this.collections = JSON.parse(stored);
-        // Migrate existing collections to have priority, active, and include_sideboard fields if missing
-        this.collections = this.collections.map((c) => ({
-          ...c,
-          priority: c.priority !== undefined ? Number(c.priority) : 3,
-          active: c.active !== undefined ? c.active : true,
+    this.apiService.getCollections().subscribe({
+      next: ({ collections }) => {
+        this.collections = collections.map((collection) => ({
+          ...collection,
+          priority: collection.priority !== undefined ? Number(collection.priority) : 3,
+          active: collection.active !== undefined ? collection.active : true,
           include_sideboard:
-            c.include_sideboard !== undefined ? c.include_sideboard : false,
+            collection.include_sideboard !== undefined ? collection.include_sideboard : false,
         }));
-        this.saveCollections();
-      } else {
-        // No data for this profile - clear collections
-        this.collections = [];
-      }
-    } catch (error) {
-      console.error('Error loading collections from localStorage:', error);
-      this.collections = [];
-    }
+      },
+      error: (error) => {
+        this.errorMessage = `Error loading saved collections: ${error.error?.error || error.message}`;
+      },
+    });
   }
 
   private saveCollections(): boolean {
-    try {
-      localStorage.setItem(
-        this.getProfileStorageKey(),
-        JSON.stringify(this.collections)
-      );
-      return true;
-    } catch (error) {
-      console.error('Error saving collections to localStorage:', error);
-      return false;
-    }
+    this.apiService.saveCollections(this.collections).subscribe({
+      error: (error) => {
+        this.errorMessage = `Could not save collections: ${error.error?.error || error.message}`;
+      },
+    });
+    return true;
   }
 
   addCollection(): void {
@@ -318,6 +284,7 @@ export class AppComponent {
       this.sortColumn = column;
       this.sortAscending = true;
     }
+    this.saveUiState();
   }
 
   sortedCollections(): Collection[] {

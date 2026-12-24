@@ -27,6 +27,32 @@ export class ApiService {
     return this.http.get<{ status: string }>(`${this.apiUrl}/api/health`);
   }
 
+  getCollections(): Observable<{ collections: Collection[] }> {
+    return this.http.get<{ collections: Collection[] }>(`${this.apiUrl}/api/state/collections`);
+  }
+
+  saveCollections(collections: Collection[]): Observable<{ collections: Collection[] }> {
+    return this.http.put<{ collections: Collection[] }>(`${this.apiUrl}/api/state/collections`, collections);
+  }
+
+  getRedundancyState(): Observable<{ collection: unknown[]; report: unknown | null; fetchFolders: string[] }> {
+    return this.http.get<{ collection: unknown[]; report: unknown | null; fetchFolders: string[] }>(
+      `${this.apiUrl}/api/state/redundancy`
+    );
+  }
+
+  saveRedundancyState(state: unknown): Observable<unknown> {
+    return this.http.put(`${this.apiUrl}/api/state/redundancy`, state);
+  }
+
+  getUiState(): Observable<Record<string, unknown>> {
+    return this.http.get<Record<string, unknown>>(`${this.apiUrl}/api/state/ui`);
+  }
+
+  saveUiState(state: Record<string, unknown>): Observable<Record<string, unknown>> {
+    return this.http.put<Record<string, unknown>>(`${this.apiUrl}/api/state/ui`, state);
+  }
+
   importDecks(payload: unknown): Observable<{ decks: DeckMetadata[] }> {
     return this.http.post<{ decks: DeckMetadata[] }>(`${this.apiUrl}/api/redundancy/import`, payload);
   }

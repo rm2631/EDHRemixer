@@ -4,6 +4,7 @@ from typing import List
 import logging
 import os
 import time
+import sqlite3
 from io import BytesIO
 
 from logging_config import setup_logging
@@ -14,6 +15,7 @@ from models import Collection
 from services.shuffle_manager import ShuffleManager
 from services.moxfield_connector import MoxfieldConnector
 from services.redundancy import parse_collection, fetch_deck, analyze_decks
+from services.state_store import StateStore
 from cloudscraper.exceptions import CloudflareException
 from requests.exceptions import RequestException
 
@@ -23,6 +25,53 @@ app = Flask(
     __name__, static_folder="../frontend/dist/frontend/browser", static_url_path=""
 )
 CORS(app)
+state_store = StateStore()
+
+
+@app.get("/api/state/collections")
+def get_collections():
+    return jsonify({"collections": state_store.get_collections()}), 200
+
+
+@app.put("/api/state/collections")
+def save_collections():
+    data = request.get_json()
+    if not isinstance(data, list):
+        return jsonify({"error": "Invalid input format. Expected an array of collections"}), 400
+    try:
+        state_store.replace_collections(data)
+    except (KeyError, TypeError, sqlite3.Error) as exc:
+        logger.exception("Could not save collections")
+        return jsonify({"error": str(exc)}), 500
+    return jsonify({"collections": state_store.get_collections()}), 200
+
+
+@app.get("/api/state/redundancy")
+def get_redundancy_state():
+    return jsonify(state_store.get_redundancy_state()), 200
+
+
+@app.put("/api/state/redundancy")
+def save_redundancy_state():
+    data = request.get_json()
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid redundancy state"}), 400
+    state_store.save_redundancy_state(data)
+    return jsonify(state_store.get_redundancy_state()), 200
+
+
+@app.get("/api/state/ui")
+def get_ui_state():
+    return jsonify(state_store.get_ui_state()), 200
+
+
+@app.put("/api/state/ui")
+def save_ui_state():
+    data = request.get_json()
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid UI state"}), 400
+    state_store.save_ui_state(data)
+    return jsonify(state_store.get_ui_state()), 200
 
 
 @app.before_request

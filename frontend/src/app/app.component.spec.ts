@@ -10,14 +10,24 @@ describe('AppComponent', () => {
   let apiService: jasmine.SpyObj<ApiService>;
 
   beforeEach(async () => {
-    localStorage.removeItem('edhremixer_current_profile');
-    localStorage.removeItem('edhremixer_collections_profile_1');
     apiService = jasmine.createSpyObj<ApiService>('ApiService', [
       'getDeckName',
       'reshuffle',
+      'getCollections',
+      'saveCollections',
+      'getRedundancyState',
+      'saveRedundancyState',
+      'getUiState',
+      'saveUiState',
     ]);
     apiService.getDeckName.and.returnValue(of({ name: 'Test collection' }));
     apiService.reshuffle.and.returnValue(of(new Blob()));
+    apiService.getCollections.and.returnValue(of({ collections: [] }));
+    apiService.saveCollections.and.returnValue(of({ collections: [] }));
+    apiService.getRedundancyState.and.returnValue(of({ collection: [], report: null, fetchFolders: [] }));
+    apiService.saveRedundancyState.and.returnValue(of({}));
+    apiService.getUiState.and.returnValue(of({}));
+    apiService.saveUiState.and.returnValue(of({}));
 
     await TestBed.configureTestingModule({
       imports: [AppComponent],
@@ -87,15 +97,7 @@ describe('AppComponent', () => {
     expect(app.collections[0].is_source).toBeTrue();
     app.addAnalyzedDeck(deck);
     expect(app.collections.length).toBe(1);
-    expect(JSON.parse(localStorage.getItem(app.getProfileStorageKey()) || '[]').length).toBe(1);
-  });
-
-  it('reports a storage failure when adding an analyzed deck', () => {
-    spyOn(localStorage, 'setItem').and.throwError('Storage unavailable');
-    app.addAnalyzedDeck({ publicId: 'abc', name: 'Deck', folder: 'Active', format: null });
-    expect(app.collections.length).toBe(1);
-    expect(app.errorMessage).toContain('could not be saved');
-    expect(app.successMessage).toBe('');
+    expect(apiService.saveCollections).toHaveBeenCalled();
   });
 });
 

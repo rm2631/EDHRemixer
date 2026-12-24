@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
+import { Component, EventEmitter, OnInit, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { DeckMetadata, DeckPair, DeckWithCards, RedundancyReport } from '../models/redundancy.model';
@@ -26,10 +26,10 @@ interface MatrixCell {
   templateUrl: './redundancy.component.html',
   styleUrl: './redundancy.component.css',
 })
-export class RedundancyComponent implements OnChanges {
-  @Input() profile = 1;
+export class RedundancyComponent implements OnInit {
   @Output() busyChange = new EventEmitter<boolean>();
   @Output() planDeck = new EventEmitter<DeckMetadata>();
+  private stateLoaded = false;
 
   extract = '';
   collection: DeckMetadata[] = [];
@@ -54,50 +54,77 @@ export class RedundancyComponent implements OnChanges {
 
   constructor(private api: ApiService) {}
 
-  ngOnChanges(): void {
+  ngOnInit(): void {
+    if (this.stateLoaded) return;
+    this.stateLoaded = true;
     this.error = '';
     this.notice = '';
     this.extract = '';
-    this.collection = [];
-    this.report = null;
     this.selectedPair = null;
-    let savedFolders: string[] | undefined;
-    try {
-      const stored = localStorage.getItem(this.storageKey);
-      if (stored) {
-        const state = JSON.parse(stored) as { collection: DeckMetadata[]; report: RedundancyReport | null; fetchFolders?: string[] };
-        if (!state || !Array.isArray(state.collection) ||
-            (state.report && (!Array.isArray(state.report.decks) || !Array.isArray(state.report.pairs))) ||
-            (state.fetchFolders && (!Array.isArray(state.fetchFolders) ||
-              state.fetchFolders.some((folder) => typeof folder !== 'string')))) {
-          throw new Error('Invalid saved redundancy data.');
-        }
-        this.collection = state.collection;
-        this.report = state.report;
-        savedFolders = state.fetchFolders;
-      }
-    } catch (error) {
-      console.error('Error loading redundancy data:', error);
-      this.error = 'Could not load saved redundancy data for this profile.';
-    }
-    const available = this.folders.map((folder) => folder.name);
-    this.fetchFolders = new Set(savedFolders ? savedFolders.filter((name) => available.includes(name)) : available);
-    this.resetReportFilters();
+    this.api.getRedundancyState().subscribe({
+      next: (state) => {
+        this.collection = state.collection as DeckMetadata[];
+        this.report = state.report as RedundancyReport | null;
+        const available = this.folders.map((folder) => folder.name);
+        this.fetchFolders = new Set(
+          state.fetchFolders ? state.fetchFolders.filter((name) => available.includes(name)) : available
+        );
+        this.resetReportFilters();
+        this.loadUiState();
+      },
+      error: (error) => {
+        this.error = `Could not load saved redundancy data: ${this.errorText(error)}`;
+        this.collection = [];
+        this.report = null;
+        this.fetchFolders = new Set();
+        this.resetReportFilters();
+        this.loadUiState();
+      },
+    });
   }
 
-  private get storageKey(): string {
-    return `edhremixer_redundancy_profile_${this.profile}`;
+  private loadUiState(): void {
+    this.api.getUiState().subscribe({
+      next: (state) => {
+        if (state['redundancyMetric'] === 'jaccard' || state['redundancyMetric'] === 'cosine') {
+          this.metric = state['redundancyMetric'];
+        }
+        if (typeof state['redundancySearch'] === 'string') {
+          this.search = state['redundancySearch'];
+        }
+        const reportFolders = this.reportFolders.map((folder) => folder.name);
+        if (Array.isArray(state['inspectFolders'])) {
+          this.inspectFolders = new Set(state['inspectFolders'].filter((name): name is string =>
+            typeof name === 'string' && reportFolders.includes(name)));
+        }
+        if (Array.isArray(state['compareFolders'])) {
+          this.compareFolders = new Set(state['compareFolders'].filter((name): name is string =>
+            typeof name === 'string' && reportFolders.includes(name)));
+        }
+        this.recompute();
+      },
+    });
+  }
+
+  private saveUiState(): void {
+    this.api.saveUiState({
+      redundancyMetric: this.metric,
+      redundancySearch: this.search,
+      inspectFolders: [...this.inspectFolders],
+      compareFolders: [...this.compareFolders],
+    }).subscribe();
   }
 
   private save(): void {
-    try {
-      localStorage.setItem(this.storageKey, JSON.stringify({
-        collection: this.collection, report: this.report, fetchFolders: [...this.fetchFolders],
-      }));
-    } catch (error) {
-      console.error('Error saving redundancy data:', error);
-      this.error = 'Results are available now, but could not be saved in this browser.';
-    }
+    this.api.saveRedundancyState({
+      collection: this.collection,
+      report: this.report,
+      fetchFolders: [...this.fetchFolders],
+    }).subscribe({
+      error: (error) => {
+        this.error = `Results are available now, but could not be saved: ${this.errorText(error)}`;
+      },
+    });
   }
 
   get folders(): FolderCount[] {
@@ -174,11 +201,17 @@ export class RedundancyComponent implements OnChanges {
   setFolder(set: Set<string>, name: string, event: Event): void {
     if ((event.target as HTMLInputElement).checked) set.add(name);
     else set.delete(name);
-    if (set !== this.fetchFolders) this.recompute();
+    if (set === this.fetchFolders) {
+      this.save();
+    } else {
+      this.recompute();
+      this.saveUiState();
+    }
   }
 
   selectFetchFolders(all: boolean): void {
     this.fetchFolders = new Set(all ? this.folders.map((folder) => folder.name) : []);
+    this.save();
   }
 
   async fetchSelected(): Promise<void> {
@@ -269,6 +302,7 @@ export class RedundancyComponent implements OnChanges {
       pair.leftName.toLowerCase().includes(query) || pair.rightName.toLowerCase().includes(query) ||
       pair.sharedCards.some((card) => card.includes(query)))
       .sort((a, b) => b[this.metric] - a[this.metric] || b.sharedCount - a.sharedCount).slice(0, 100);
+    this.saveUiState();
   }
 
   showPair(pair: DeckPair | undefined, leftId: string): void {

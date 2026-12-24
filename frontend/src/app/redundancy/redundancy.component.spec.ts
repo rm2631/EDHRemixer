@@ -24,12 +24,17 @@ describe('RedundancyComponent', () => {
   };
 
   beforeEach(async () => {
-    localStorage.removeItem('edhremixer_redundancy_profile_1');
-    localStorage.removeItem('edhremixer_redundancy_profile_2');
-    api = jasmine.createSpyObj<ApiService>('ApiService', ['importDecks', 'fetchDeck', 'analyzeDecks']);
+    api = jasmine.createSpyObj<ApiService>('ApiService', [
+      'importDecks', 'fetchDeck', 'analyzeDecks', 'getRedundancyState', 'saveRedundancyState',
+      'getUiState', 'saveUiState'
+    ]);
     api.importDecks.and.returnValue(of({ decks }));
     api.fetchDeck.and.callFake((deck) => of({ ...deck, cards: { 'sol ring': 1 } }));
     api.analyzeDecks.and.returnValue(of(report));
+    api.getRedundancyState.and.returnValue(of({ collection: [], report: null, fetchFolders: [] }));
+    api.saveRedundancyState.and.returnValue(of({}));
+    api.getUiState.and.returnValue(of({}));
+    api.saveUiState.and.returnValue(of({}));
     await TestBed.configureTestingModule({
       imports: [RedundancyComponent],
       providers: [{ provide: ApiService, useValue: api }],
@@ -39,12 +44,7 @@ describe('RedundancyComponent', () => {
     fixture.detectChanges();
   });
 
-  afterEach(() => {
-    localStorage.removeItem('edhremixer_redundancy_profile_1');
-    localStorage.removeItem('edhremixer_redundancy_profile_2');
-  });
-
-  it('fetches only chosen folders and restores the result for its profile', fakeAsync(() => {
+  it('fetches only chosen folders and restores the saved result', fakeAsync(() => {
     component.extract = JSON.stringify({ decks });
     component.importCollection();
     tick();
@@ -53,14 +53,10 @@ describe('RedundancyComponent', () => {
     tick();
     expect(api.fetchDeck.calls.allArgs().map(([deck]) => deck.publicId)).toEqual(['a']);
     expect(component.report).toEqual(report);
-    component.ngOnChanges();
     expect(component.fetchFolders.has('A')).toBeTrue();
     expect(component.fetchFolders.has('B')).toBeFalse();
     expect(component.report).toEqual(report);
-    component.profile = 2;
-    component.ngOnChanges();
-    expect(component.collection).toEqual([]);
-    expect(component.report).toBeNull();
+    expect(api.saveRedundancyState).toHaveBeenCalled();
   }));
 
   it('restores legacy card data without refetching', fakeAsync(() => {

@@ -46,11 +46,9 @@ This application consists of two main components:
 To migrate data from the standalone analyzer, choose its
 `data\collection.json` to fetch cards again, or `data\decks.json` to restore
 and analyze the already-fetched card lists without fetching. The old files are
-not changed. Imported metadata and analysis results are stored in the browser,
-separately for each profile; browser storage is device- and browser-specific.
-The imported data is sent to the configured Flask backend for validation and
-analysis. Public deck requests are made by that backend and may be blocked by
-Moxfield.
+not changed. Collections, imported metadata, analysis results, and folder
+selections are stored in the SQLite database on the server. Public deck requests
+are made by that backend and may be blocked by Moxfield.
 
 ## Development Setup
 
@@ -161,6 +159,9 @@ No additional environment variables are required for basic operation. All Moxfie
 - `POST /api/redundancy/import` - Validate a deck collection extract
 - `POST /api/redundancy/deck` - Load one public deck's card lists
 - `POST /api/redundancy/analyze` - Compare decks with card lists
+- `GET/PUT /api/state/collections` - Load or replace persisted collections
+- `GET/PUT /api/state/redundancy` - Load or replace persisted redundancy results
+- `GET/PUT /api/state/ui` - Load or replace persisted UI state
 
 ## Project Structure
 

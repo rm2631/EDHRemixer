@@ -19,3 +19,4 @@ frontend/.vscode/
 *.log
 npm-debug.log*
 .DS_Store
+api/data/*.db
