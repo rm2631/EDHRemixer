@@ -5,6 +5,14 @@ import { Collection } from '../models/collection.model';
 import { DeckWithCards, DeckMetadata, RedundancyReport } from '../models/redundancy.model';
 import { environment } from '../../environments/environment';
 
+export interface ReshuffleResult {
+  summary: {
+    sources: string[];
+    targets: { name: string; counts: number[]; to_obtain: number }[];
+  };
+  workbook: string;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -17,10 +25,8 @@ export class ApiService {
     return this.http.post<{ name: string }>(`${this.apiUrl}/api/deck-name`, { url });
   }
 
-  reshuffle(collections: Collection[]): Observable<Blob> {
-    return this.http.post(`${this.apiUrl}/api/reshuffle`, collections, {
-      responseType: 'blob'
-    });
+  reshuffle(collections: Collection[]): Observable<ReshuffleResult> {
+    return this.http.post<ReshuffleResult>(`${this.apiUrl}/api/reshuffle?format=json`, collections);
   }
 
   healthCheck(): Observable<{ status: string }> {

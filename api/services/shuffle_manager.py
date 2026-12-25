@@ -18,6 +18,7 @@ class ShuffleManager:
         inputs: List[Collection],
         moxfield_connector: MoxfieldConnector = MoxfieldConnector(),
     ):
+        self.inputs = [collection for collection in inputs if collection.active]
         self._handle_card_extractions(inputs, moxfield_connector)
 
     def _handle_card_extractions(self, inputs, moxfield_connector) -> None:
@@ -272,6 +273,26 @@ class ShuffleManager:
             len(self.available_cards),
         )
         return self._build_excel_file()
+
+    def movement_summary(self):
+        sources = list(dict.fromkeys(c.name for c in self.inputs if c.is_source))
+        targets = list(dict.fromkeys(c.name for c in self.inputs if not c.is_source))
+        moved = Counter(
+            (card.target.name, card.source.name)
+            for card in self.allocated_cards
+        )
+        needed = Counter(card.target.name for card in self.required_cards)
+        return {
+            "sources": sources,
+            "targets": [
+                {
+                    "name": target,
+                    "counts": [moved[target, source] for source in sources],
+                    "to_obtain": needed[target],
+                }
+                for target in targets
+            ],
+        }
 
     def _build_excel_file(self) -> ByteString:
         cards = self.allocated_cards + self.required_cards + self.available_cards

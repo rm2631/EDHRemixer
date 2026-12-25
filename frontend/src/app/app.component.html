@@ -78,6 +78,9 @@
       >
         Reshuffle
       </button>
+      <button *ngIf="reshuffleResult" class="btn btn-secondary" type="button" (click)="openReshuffleSummary()">
+        View last summary
+      </button>
     </div>
   </section>
 
@@ -122,6 +125,35 @@
       </div>
     </div>
   </section>
+
+  <dialog #resultsDialog class="results-dialog" aria-labelledby="results-title" aria-describedby="results-description">
+    <div *ngIf="reshuffleResult as result">
+      <h2 id="results-title">Reshuffle summary</h2>
+      <p id="results-description">Card counts moving from each source to each target. Cards to obtain have no source.</p>
+      <div class="table-container">
+        <table class="results-table">
+          <thead>
+            <tr>
+              <th scope="col">Target \ Source</th>
+              <th scope="col" *ngFor="let source of result.summary.sources">{{ source }}</th>
+              <th scope="col">To obtain</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let target of result.summary.targets">
+              <th scope="row">{{ target.name }}</th>
+              <td *ngFor="let count of target.counts">{{ count }}</td>
+              <td>{{ target.to_obtain }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="review-actions">
+        <button class="btn btn-secondary" type="button" (click)="resultsDialog.close()">Close</button>
+        <button class="btn btn-primary" type="button" (click)="downloadReshuffle()">Download Excel</button>
+      </div>
+    </div>
+  </dialog>
 
   <!-- Collections Table -->
   <section class="collections-section">

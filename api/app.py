@@ -5,6 +5,7 @@ import logging
 import os
 import time
 import sqlite3
+import base64
 from io import BytesIO
 
 from logging_config import setup_logging
@@ -205,6 +206,12 @@ def reshuffle():
         )
         excel_file = manager.reshuffle()
         logger.info("Reshuffle complete (%d bytes)", len(excel_file))
+
+        if request.args.get("format") == "json":
+            return jsonify({
+                "summary": manager.movement_summary(),
+                "workbook": base64.b64encode(excel_file).decode("ascii"),
+            })
 
         # Return the Excel file
         return send_file(

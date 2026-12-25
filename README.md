@@ -47,6 +47,10 @@ This application consists of two main components:
 3. From a pair's details, add either deck to **Plan deck building**. It is
    initially a source; change its role as needed before running the reshuffle.
    Updating the collection and checking the resulting changes remain manual.
+   After a reshuffle, a summary shows card counts by target and source, including
+   cards to obtain. The Excel file is downloaded automatically and can be
+   downloaded again from the summary. The last summary remains available until
+   the page is reloaded.
 
 To migrate data from the standalone analyzer, choose its
 `data\collection.json` to fetch cards again, or `data\decks.json` to restore
@@ -161,6 +165,7 @@ No additional environment variables are required for basic operation. All Moxfie
   - Body: `{"url": "https://www.moxfield.com/decks/..."}`
 - `POST /api/reshuffle` - Process card redistribution
   - Body: Array of collections with `name`, `url`, and `is_source` fields
+  - Add `?format=json` to receive the movement summary and base64-encoded Excel workbook.
 - `POST /api/redundancy/import` - Validate a deck collection extract
 - `POST /api/redundancy/deck` - Load one public deck's card lists
 - `POST /api/redundancy/analyze` - Compare decks with card lists

@@ -1,9 +1,9 @@
-import { Component } from '@angular/core';
+import { Component, ElementRef, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClientModule } from '@angular/common/http';
 import { Collection } from './models/collection.model';
-import { ApiService } from './services/api.service';
+import { ApiService, ReshuffleResult } from './services/api.service';
 import { DeckMetadata } from './models/redundancy.model';
 import { RedundancyComponent } from './redundancy/redundancy.component';
 
@@ -17,6 +17,7 @@ type SortColumn = 'name' | 'url' | 'type';
   styleUrl: './app.component.css',
 })
 export class AppComponent {
+  @ViewChild('resultsDialog') resultsDialog?: ElementRef<HTMLDialogElement>;
   title = 'Collection Manager';
   collections: Collection[] = [];
   url: string = '';
@@ -29,6 +30,7 @@ export class AppComponent {
   sortAscending: boolean = true;
   workflow: 'analysis' | 'planning' = 'analysis';
   analysisLoading = false;
+  reshuffleResult: ReshuffleResult | null = null;
 
   constructor(private apiService: ApiService) {
     this.loadCollections();
@@ -252,18 +254,13 @@ export class AppComponent {
     this.loading = true;
     this.loadingMessage = 'Reshuffling collections…';
     this.apiService.reshuffle(this.collections).subscribe({
-      next: (blob) => {
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'reshuffled.xlsx';
-        document.body.appendChild(a);
-        a.click();
-        window.URL.revokeObjectURL(url);
-        document.body.removeChild(a);
-        this.successMessage = 'Engine ran successfully! File downloaded.';
+      next: (result) => {
+        this.reshuffleResult = result;
         this.loading = false;
         this.loadingMessage = '';
+        this.openReshuffleSummary();
+        this.downloadReshuffle();
+        this.successMessage = 'Engine ran successfully! File downloaded.';
         this.clearMessages();
       },
       error: (error) => {
@@ -275,6 +272,26 @@ export class AppComponent {
         this.clearMessages();
       },
     });
+  }
+
+  openReshuffleSummary(): void {
+    this.resultsDialog?.nativeElement.showModal();
+  }
+
+  downloadReshuffle(): void {
+    if (!this.reshuffleResult) return;
+    const bytes = Uint8Array.from(atob(this.reshuffleResult.workbook), (char) => char.charCodeAt(0));
+    const blob = new Blob([bytes], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'reshuffled.xlsx';
+    document.body.appendChild(link);
+    link.click();
+    window.URL.revokeObjectURL(url);
+    document.body.removeChild(link);
   }
 
   sortBy(column: SortColumn): void {

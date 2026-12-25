@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { AppComponent } from './app.component';
 import { Collection } from './models/collection.model';
 import { ApiService } from './services/api.service';
@@ -21,7 +21,10 @@ describe('AppComponent', () => {
       'saveUiState',
     ]);
     apiService.getDeckName.and.returnValue(of({ name: 'Test collection' }));
-    apiService.reshuffle.and.returnValue(of(new Blob()));
+    apiService.reshuffle.and.returnValue(of({
+      summary: { sources: ['Source'], targets: [{ name: 'Target', counts: [2], to_obtain: 1 }] },
+      workbook: 'UEs=',
+    }));
     apiService.getCollections.and.returnValue(of({ collections: [] }));
     apiService.saveCollections.and.returnValue(of({ collections: [] }));
     apiService.getRedundancyState.and.returnValue(of({ collection: [], report: null, fetchFolders: [] }));
@@ -86,6 +89,52 @@ describe('AppComponent', () => {
       'At least one collection must be a target.'
     );
     expect(apiService.reshuffle).not.toHaveBeenCalled();
+  });
+
+  it('shows the movement summary and lets it be reopened', () => {
+    app.workflow = 'planning';
+    fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector('dialog') as HTMLDialogElement;
+    const download = spyOn(app, 'downloadReshuffle');
+
+    app.confirmReshuffle();
+    fixture.detectChanges();
+
+    expect(dialog.open).toBeTrue();
+    expect(download).toHaveBeenCalledTimes(1);
+    const rows = dialog.querySelectorAll('tr');
+    expect(Array.from(rows[0].cells).map((cell) => cell.textContent?.trim()))
+      .toEqual(['Target \\ Source', 'Source', 'To obtain']);
+    expect(Array.from(rows[1].cells).map((cell) => cell.textContent?.trim()))
+      .toEqual(['Target', '2', '1']);
+    dialog.close();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.form-row button:last-child')?.click();
+    expect(dialog.open).toBeTrue();
+    dialog.close();
+  });
+
+  it('reports a reshuffle failure without opening a summary', () => {
+    apiService.reshuffle.and.returnValue(throwError(() => ({ message: 'Network error' })));
+    fixture.detectChanges();
+    app.confirmReshuffle();
+    expect(app.errorMessage).toContain('Network error');
+    expect(app.reshuffleResult).toBeNull();
+    expect((fixture.nativeElement.querySelector('dialog') as HTMLDialogElement).open).toBeFalse();
+  });
+
+  it('downloads the workbook returned with the summary', () => {
+    app.reshuffleResult = {
+      summary: { sources: [], targets: [] },
+      workbook: 'UEs=',
+    };
+    const createUrl = spyOn(window.URL, 'createObjectURL').and.returnValue('blob:test');
+    const revokeUrl = spyOn(window.URL, 'revokeObjectURL');
+    const click = spyOn(HTMLAnchorElement.prototype, 'click');
+    app.downloadReshuffle();
+    expect(createUrl).toHaveBeenCalled();
+    expect((createUrl.calls.mostRecent().args[0] as Blob).size).toBe(2);
+    expect(click).toHaveBeenCalled();
+    expect(revokeUrl).toHaveBeenCalledWith('blob:test');
   });
 
   it('adds an analyzed deck to the active planner without duplicates', () => {
