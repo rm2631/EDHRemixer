@@ -47,6 +47,18 @@ def save_collections():
     return jsonify({"collections": state_store.get_collections()}), 200
 
 
+@app.post("/api/cache/clear")
+def clear_collection_cache():
+    data = request.get_json()
+    if not isinstance(data, dict) or not isinstance(data.get("url"), str) or not data["url"].strip():
+        return jsonify({"error": "A collection URL is required"}), 400
+    collection = Collection(name="", url=data["url"], is_source=True)
+    state_store.clear_collection_cache(
+        "deck" if collection.is_deck else "binder", collection.moxfield_id
+    )
+    return jsonify({"status": "cleared"}), 200
+
+
 @app.get("/api/state/redundancy")
 def get_redundancy_state():
     return jsonify(state_store.get_redundancy_state()), 200
@@ -198,7 +210,7 @@ def reshuffle():
         collections = [Collection(**collection) for collection in data]
 
         # Run the shuffle manager
-        manager = ShuffleManager(collections)
+        manager = ShuffleManager(collections, cache=state_store)
         logger.info(
             "Starting reshuffle: %d collections (%d active)",
             len(collections),

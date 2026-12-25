@@ -1,6 +1,7 @@
 import json
 import os
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 
@@ -19,7 +20,7 @@ class StateStore:
         return connection
 
     def initialize(self):
-        with self.connect() as connection:
+        with closing(self.connect()) as connection, connection:
             connection.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS collections (
@@ -46,7 +47,67 @@ class StateStore:
                     value_json TEXT NOT NULL,
                     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                 );
+
+                CREATE TABLE IF NOT EXISTS collection_cache_versions (
+                    kind TEXT NOT NULL,
+                    moxfield_id TEXT NOT NULL,
+                    version INTEGER NOT NULL,
+                    PRIMARY KEY (kind, moxfield_id)
+                );
+
+                CREATE TABLE IF NOT EXISTS collection_cache (
+                    kind TEXT NOT NULL,
+                    moxfield_id TEXT NOT NULL,
+                    include_sideboard INTEGER NOT NULL,
+                    cards_json TEXT NOT NULL,
+                    PRIMARY KEY (kind, moxfield_id, include_sideboard)
+                );
                 """
+            )
+
+    def get_cached_collection(self, kind, moxfield_id, include_sideboard):
+        with closing(self.connect()) as connection:
+            row = connection.execute(
+                """
+                SELECT
+                    COALESCE((SELECT version FROM collection_cache_versions
+                              WHERE kind = ? AND moxfield_id = ?), 0) AS version,
+                    (SELECT cards_json FROM collection_cache
+                     WHERE kind = ? AND moxfield_id = ? AND include_sideboard = ?) AS cards_json
+                """,
+                (kind, moxfield_id, kind, moxfield_id, int(include_sideboard)),
+            ).fetchone()
+        return (json.loads(row["cards_json"]) if row["cards_json"] is not None else None,
+                row["version"])
+
+    def cache_collection(self, kind, moxfield_id, include_sideboard, cards, version):
+        with closing(self.connect()) as connection, connection:
+            connection.execute(
+                """
+                INSERT INTO collection_cache (kind, moxfield_id, include_sideboard, cards_json)
+                SELECT ?, ?, ?, ?
+                WHERE COALESCE((SELECT version FROM collection_cache_versions
+                                WHERE kind = ? AND moxfield_id = ?), 0) = ?
+                ON CONFLICT(kind, moxfield_id, include_sideboard)
+                DO UPDATE SET cards_json = excluded.cards_json
+                """,
+                (kind, moxfield_id, int(include_sideboard), json.dumps(cards),
+                 kind, moxfield_id, version),
+            )
+
+    def clear_collection_cache(self, kind, moxfield_id):
+        with closing(self.connect()) as connection, connection:
+            connection.execute(
+                """
+                INSERT INTO collection_cache_versions (kind, moxfield_id, version)
+                VALUES (?, ?, 1)
+                ON CONFLICT(kind, moxfield_id) DO UPDATE SET version = version + 1
+                """,
+                (kind, moxfield_id),
+            )
+            connection.execute(
+                "DELETE FROM collection_cache WHERE kind = ? AND moxfield_id = ?",
+                (kind, moxfield_id),
             )
 
     def get_collections(self):

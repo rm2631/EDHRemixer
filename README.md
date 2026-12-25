@@ -51,6 +51,14 @@ This application consists of two main components:
    cards to obtain. The Excel file is downloaded automatically and can be
    downloaded again from the summary. The last summary remains available until
    the page is reloaded.
+   Active collections are fetched from Moxfield with up to three concurrent
+   requests per reshuffle; allocation still follows the original collection order.
+   Successfully fetched card lists are cached in SQLite until **Clear cache**
+   is selected for that collection. Clear the cache after changing a deck or
+   binder in Moxfield to fetch current cards. Decks with and without sideboards
+   are cached separately; clearing a deck removes both variants. A binder is
+   cached only after all pages load successfully. Cached data is used for
+   reshuffling, not redundancy analysis, and may include outdated prices.
 
 To migrate data from the standalone analyzer, choose its
 `data\collection.json` to fetch cards again, or `data\decks.json` to restore
@@ -166,6 +174,7 @@ No additional environment variables are required for basic operation. All Moxfie
 - `POST /api/reshuffle` - Process card redistribution
   - Body: Array of collections with `name`, `url`, and `is_source` fields
   - Add `?format=json` to receive the movement summary and base64-encoded Excel workbook.
+- `POST /api/cache/clear` - Clear cached card lists for a collection URL
 - `POST /api/redundancy/import` - Validate a deck collection extract
 - `POST /api/redundancy/deck` - Load one public deck's card lists
 - `POST /api/redundancy/analyze` - Compare decks with card lists

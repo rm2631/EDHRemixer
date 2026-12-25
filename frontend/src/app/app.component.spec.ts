@@ -19,6 +19,7 @@ describe('AppComponent', () => {
       'saveRedundancyState',
       'getUiState',
       'saveUiState',
+      'clearCollectionCache',
     ]);
     apiService.getDeckName.and.returnValue(of({ name: 'Test collection' }));
     apiService.reshuffle.and.returnValue(of({
@@ -31,6 +32,7 @@ describe('AppComponent', () => {
     apiService.saveRedundancyState.and.returnValue(of({}));
     apiService.getUiState.and.returnValue(of({}));
     apiService.saveUiState.and.returnValue(of({}));
+    apiService.clearCollectionCache.and.returnValue(of({ status: 'cleared' }));
 
     await TestBed.configureTestingModule({
       imports: [AppComponent],
@@ -120,6 +122,23 @@ describe('AppComponent', () => {
     expect(app.errorMessage).toContain('Network error');
     expect(app.reshuffleResult).toBeNull();
     expect((fixture.nativeElement.querySelector('dialog') as HTMLDialogElement).open).toBeFalse();
+  });
+
+  it('clears the cache for the selected collection', () => {
+    app.collections = [makeCollection('First', true), makeCollection('Second', false)];
+    fixture.detectChanges();
+    const buttons = fixture.nativeElement.querySelectorAll('button[aria-label^="Clear cached cards"]') as NodeListOf<HTMLButtonElement>;
+    buttons[1].click();
+    expect(apiService.clearCollectionCache).toHaveBeenCalledOnceWith(app.collections[1].url);
+    expect(app.successMessage).toContain('Second');
+    expect(app.loading).toBeFalse();
+  });
+
+  it('reports a failure to clear the cache', () => {
+    apiService.clearCollectionCache.and.returnValue(throwError(() => ({ message: 'Unavailable' })));
+    app.clearCollectionCache(makeCollection('First', true));
+    expect(app.errorMessage).toContain('Unavailable');
+    expect(app.loading).toBeFalse();
   });
 
   it('downloads the workbook returned with the summary', () => {

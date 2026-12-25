@@ -41,6 +41,10 @@ export class ApiService {
     return this.http.put<{ collections: Collection[] }>(`${this.apiUrl}/api/state/collections`, collections);
   }
 
+  clearCollectionCache(url: string): Observable<{ status: string }> {
+    return this.http.post<{ status: string }>(`${this.apiUrl}/api/cache/clear`, { url });
+  }
+
   getRedundancyState(): Observable<{ collection: unknown[]; report: unknown | null; fetchFolders: string[] }> {
     return this.http.get<{ collection: unknown[]; report: unknown | null; fetchFolders: string[] }>(
       `${this.apiUrl}/api/state/redundancy`

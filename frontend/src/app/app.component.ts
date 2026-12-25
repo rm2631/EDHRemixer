@@ -190,6 +190,26 @@ export class AppComponent {
     this.clearMessages();
   }
 
+  clearCollectionCache(collection: Collection): void {
+    this.errorMessage = '';
+    this.successMessage = '';
+    this.loading = true;
+    this.loadingMessage = 'Clearing collection cache…';
+    this.apiService.clearCollectionCache(collection.url).subscribe({
+      next: () => {
+        this.loading = false;
+        this.loadingMessage = '';
+        this.successMessage = `Cleared cached cards for ${collection.name}.`;
+        this.clearMessages();
+      },
+      error: (error) => {
+        this.loading = false;
+        this.loadingMessage = '';
+        this.errorMessage = `Could not clear cache for ${collection.name}: ${error.error?.error || error.message}`;
+      },
+    });
+  }
+
   toggleType(index: number): void {
     const collection = this.sortedCollections()[index];
     const originalIndex = this.collections.indexOf(collection);

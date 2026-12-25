@@ -53,7 +53,7 @@ class ReshuffleSummaryTests(unittest.TestCase):
         ]
 
     def test_summary_matches_workbook_and_counts_unavailable_cards(self):
-        with patch("app.ShuffleManager", side_effect=lambda collections: ShuffleManager(collections, Connector())):
+        with patch("app.ShuffleManager", side_effect=lambda collections, cache: ShuffleManager(collections, Connector())):
             response = app.test_client().post("/api/reshuffle?format=json", json=self.collections)
         self.assertEqual(response.status_code, 200)
         summary = response.json["summary"]
@@ -77,7 +77,7 @@ class ReshuffleSummaryTests(unittest.TestCase):
         workbook.close()
 
     def test_existing_endpoint_still_returns_excel(self):
-        with patch("app.ShuffleManager", side_effect=lambda collections: ShuffleManager(collections, Connector())):
+        with patch("app.ShuffleManager", side_effect=lambda collections, cache: ShuffleManager(collections, Connector())):
             response = app.test_client().post("/api/reshuffle", json=self.collections)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.mimetype, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
@@ -86,7 +86,7 @@ class ReshuffleSummaryTests(unittest.TestCase):
     def test_collections_with_the_same_name_are_grouped_as_in_the_workbook(self):
         self.collections[1]["name"] = "Source one"
         self.collections[4]["name"] = "Target one"
-        with patch("app.ShuffleManager", side_effect=lambda collections: ShuffleManager(collections, Connector())):
+        with patch("app.ShuffleManager", side_effect=lambda collections, cache: ShuffleManager(collections, Connector())):
             response = app.test_client().post("/api/reshuffle?format=json", json=self.collections)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["summary"], {

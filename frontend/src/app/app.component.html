@@ -186,6 +186,7 @@
             </th>
             <th scope="col">Include Sideboard</th>
             <th scope="col">Priority</th>
+            <th scope="col">Cache</th>
             <th scope="col">Delete</th>
           </tr>
         </thead>
@@ -252,6 +253,17 @@
             </td>
             <td>
               <button
+                class="btn btn-secondary"
+                type="button"
+                (click)="clearCollectionCache(collection)"
+                [disabled]="loading"
+                [attr.aria-label]="'Clear cached cards for ' + collection.name"
+              >
+                Clear cache
+              </button>
+            </td>
+            <td>
+              <button
                 class="btn btn-delete"
                 (click)="deleteCollection(i)"
                 [disabled]="loading"
@@ -263,7 +275,7 @@
             </td>
           </tr>
           <tr *ngIf="collections.length === 0">
-            <td colspan="7" class="no-data">No collections added yet</td>
+            <td colspan="8" class="no-data">No collections added yet</td>
           </tr>
         </tbody>
       </table>

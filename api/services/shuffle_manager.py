@@ -2,54 +2,73 @@ from typing import List, ByteString, Dict, Set
 from models import Collection, Card, Movement
 from services.moxfield_connector import MoxfieldConnector
 from services.edhrec import get_card_overall_inclusion
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 import pandas as pd
 from io import BytesIO
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 import logging
 
 logger = logging.getLogger(__name__)
 
 
 class ShuffleManager:
+    MAX_CONCURRENT_FETCHES = 3
 
     def __init__(
         self,
         inputs: List[Collection],
         moxfield_connector: MoxfieldConnector = MoxfieldConnector(),
+        cache=None,
     ):
         self.inputs = [collection for collection in inputs if collection.active]
-        self._handle_card_extractions(inputs, moxfield_connector)
+        self._handle_card_extractions(moxfield_connector, cache)
 
-    def _handle_card_extractions(self, inputs, moxfield_connector) -> None:
-        # Filter out inactive collections
-        active_inputs = [input for input in inputs if input.active]
+    def _handle_card_extractions(self, moxfield_connector, cache) -> None:
+        def fetch(collection):
+            kind = "deck" if collection.is_deck else "binder"
+            include_sideboard = collection.is_deck and collection.include_sideboard
+            if cache is not None:
+                cached, version = cache.get_cached_collection(
+                    kind, collection.moxfield_id, include_sideboard
+                )
+                if cached is not None:
+                    logger.info("Using cached %s %s", kind, collection.moxfield_id)
+            else:
+                cached = None
+            if cached is None:
+                logger.info(
+                    "Loading %s %s (source=%s)",
+                    kind,
+                    collection.moxfield_id,
+                    collection.is_source,
+                )
+                if collection.is_deck:
+                    deck_cards = moxfield_connector.get_deck_content(
+                        collection.moxfield_id, collection.include_sideboard
+                    )
+                else:
+                    deck_cards = moxfield_connector.get_binder_content(collection.moxfield_id)
+                logger.info("Loaded %d entries from %s", len(deck_cards), collection.moxfield_id)
+            else:
+                deck_cards = cached
+            cards = [
+                Card(
+                    source=collection if collection.is_source else None,
+                    target=collection if not collection.is_source else None,
+                    price_usd=card["card"].get("prices").get("usd", 0),
+                    **card["card"],
+                )
+                for card in deck_cards for _ in range(card["quantity"])
+            ]
+            if cache is not None and cached is None:
+                cache.cache_collection(kind, collection.moxfield_id, include_sideboard, deck_cards, version)
+            return cards
 
         cards = []
-        for input in active_inputs:
-            logger.info(
-                "Loading %s %s (source=%s)",
-                "deck" if input.is_deck else "binder",
-                input.moxfield_id,
-                input.is_source,
-            )
-            if input.is_deck:
-                deck_cards = moxfield_connector.get_deck_content(
-                    input.moxfield_id, input.include_sideboard
-                )
-            else:
-                deck_cards = moxfield_connector.get_binder_content(input.moxfield_id)
-            logger.info("Loaded %d entries from %s", len(deck_cards), input.moxfield_id)
-            for card in deck_cards:
-                for _ in range(card["quantity"]):
-                    cards.append(
-                        Card(
-                            source=input if input.is_source else None,
-                            target=input if not input.is_source else None,
-                            price_usd=card["card"].get("prices").get("usd", 0),
-                            **card["card"],
-                        )
-                    )
+        with ThreadPoolExecutor(max_workers=self.MAX_CONCURRENT_FETCHES) as executor:
+            # map yields in input order even if downloads complete out of order.
+            for collection_cards in executor.map(fetch, self.inputs):
+                cards.extend(collection_cards)
 
         self.initially_available_cards = [
             card for card in cards if card.source is not None
@@ -226,44 +245,33 @@ class ShuffleManager:
             if not best_movement or best_movement.intersection == 0:
                 break
 
-            # intersection_cards is a list where each element represents ONE card to move
-            # (Counter intersection already handles quantities correctly)
-            cards_moved = []
+            available_by_id = defaultdict(deque)
+            required_by_id = defaultdict(deque)
+            for card in self.available_by_source[best_movement.source]:
+                available_by_id[card.uniqueCardId].append(card)
+            for card in self.required_by_target[best_movement.target]:
+                required_by_id[card.uniqueCardId].append(card)
 
+            moved_available = set()
+            moved_required = set()
             for card_id in best_movement.intersection_cards:
-                # Find ONE available card with this ID from the source
-                available_card = next(
-                    (
-                        card
-                        for card in self.available_cards
-                        if card.uniqueCardId == card_id
-                        and card.source == best_movement.source
-                    ),
-                    None,
-                )
-                # Find ONE required card with this ID from the target
-                required_card = next(
-                    (
-                        card
-                        for card in self.required_cards
-                        if card.uniqueCardId == card_id
-                        and card.target == best_movement.target
-                    ),
-                    None,
-                )
+                available_card = available_by_id[card_id].popleft()
+                required_card = required_by_id[card_id].popleft()
+                moved_available.add(id(available_card))
+                moved_required.add(id(required_card))
+                available_card.target = best_movement.target
+                self.allocated_cards.append(available_card)
 
-                if available_card and required_card:
-                    self.available_cards.remove(available_card)
-                    self.required_cards.remove(required_card)
-                    available_card.target = best_movement.target
-                    self.allocated_cards.append(available_card)
-                    cards_moved.append(card_id)
-
-            # Update indexes incrementally with only the cards actually moved
-            if cards_moved:
-                self._update_indexes_after_movement(
-                    best_movement.source, best_movement.target, cards_moved
-                )
+            # Remove exact instances; equal card copies can have different destinations.
+            self.available_cards = [
+                card for card in self.available_cards if id(card) not in moved_available
+            ]
+            self.required_cards = [
+                card for card in self.required_cards if id(card) not in moved_required
+            ]
+            self._update_indexes_after_movement(
+                best_movement.source, best_movement.target, best_movement.intersection_cards
+            )
 
         self._validate_shuffling()
         logger.info(
