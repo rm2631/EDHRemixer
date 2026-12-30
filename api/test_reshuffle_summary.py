@@ -83,6 +83,13 @@ class ReshuffleSummaryTests(unittest.TestCase):
         self.assertEqual(response.mimetype, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         self.assertEqual(response.data[:2], b"PK")
 
+    def test_fetch_error_is_returned_to_the_client(self):
+        message = "Moxfield returned HTTP 403 while fetching binder content page 2 (id=example) after 5 attempts."
+        with patch("app.ShuffleManager", side_effect=RuntimeError(message)):
+            response = app.test_client().post("/api/reshuffle?format=json", json=self.collections)
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.json["error"], message)
+
     def test_collections_with_the_same_name_are_grouped_as_in_the_workbook(self):
         self.collections[1]["name"] = "Source one"
         self.collections[4]["name"] = "Target one"

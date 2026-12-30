@@ -209,13 +209,13 @@ def reshuffle():
         # Convert to Collection objects
         collections = [Collection(**collection) for collection in data]
 
-        # Run the shuffle manager
-        manager = ShuffleManager(collections, cache=state_store)
         logger.info(
             "Starting reshuffle: %d collections (%d active)",
             len(collections),
             len(active_data),
         )
+        # Run the shuffle manager
+        manager = ShuffleManager(collections, cache=state_store)
         excel_file = manager.reshuffle()
         logger.info("Reshuffle complete (%d bytes)", len(excel_file))
 

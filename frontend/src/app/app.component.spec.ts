@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { AppComponent } from './app.component';
 import { Collection } from './models/collection.model';
@@ -123,6 +123,21 @@ describe('AppComponent', () => {
     expect(app.reshuffleResult).toBeNull();
     expect((fixture.nativeElement.querySelector('dialog') as HTMLDialogElement).open).toBeFalse();
   });
+
+  it('keeps a reshuffle error visible after earlier message timers expire', fakeAsync(() => {
+    app.successMessage = 'Earlier success';
+    app.clearMessages();
+    apiService.reshuffle.and.returnValue(throwError(() => ({
+      error: { error: 'Moxfield returned HTTP 403 while fetching binder content page 2.' },
+    })));
+    app.confirmReshuffle();
+    tick(6000);
+    fixture.detectChanges();
+    expect(app.errorMessage).toContain('HTTP 403');
+    expect(app.errorMessage).toContain('page 2');
+    expect(fixture.nativeElement.querySelector('.alert-error').textContent).toContain('HTTP 403');
+    expect(app.loading).toBeFalse();
+  }));
 
   it('clears the cache for the selected collection', () => {
     app.collections = [makeCollection('First', true), makeCollection('Second', false)];

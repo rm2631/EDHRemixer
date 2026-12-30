@@ -37,7 +37,20 @@ def parse_collection(payload, *, require_cards=False):
         deck_format = deck.get("format")
         if deck_format is not None and not isinstance(deck_format, str):
             raise ValueError("A deck format must be a string.")
-        normalized = {"publicId": pid, "name": name, "folder": folder or "Unsorted", "format": deck_format}
+        auto_bracket = deck.get("autoBracket")
+        if auto_bracket is not None and (
+            isinstance(auto_bracket, bool)
+            or not isinstance(auto_bracket, int)
+            or auto_bracket < 0
+        ):
+            raise ValueError("A deck autoBracket must be a non-negative integer.")
+        normalized = {
+            "publicId": pid,
+            "name": name,
+            "folder": folder or "Unsorted",
+            "format": deck_format,
+            "autoBracket": auto_bracket,
+        }
         if require_cards:
             cards = deck.get("cards")
             if not isinstance(cards, dict):
@@ -55,6 +68,13 @@ def fetch_deck(deck):
     payload = MoxfieldConnector.get_deck_details(deck["publicId"])
     if not isinstance(payload, dict):
         raise ValueError("Moxfield returned an unexpected deck response.")
+    auto_bracket = payload.get("autoBracket")
+    if auto_bracket is not None and (
+        isinstance(auto_bracket, bool)
+        or not isinstance(auto_bracket, int)
+        or auto_bracket < 0
+    ):
+        raise ValueError("Moxfield returned an invalid autoBracket.")
     boards = payload.get("boards")
     source = boards if isinstance(boards, dict) else payload
     if not any(key in source for key in BOARD_NAMES):
@@ -83,7 +103,7 @@ def fetch_deck(deck):
     for board in BOARD_NAMES:
         if board in source:
             visit(source[board])
-    return {**deck, "cards": cards}
+    return {**deck, "autoBracket": auto_bracket, "cards": cards}
 
 
 def analyze_decks(decks):

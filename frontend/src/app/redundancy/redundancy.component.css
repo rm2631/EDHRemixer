@@ -34,4 +34,9 @@ th, td { padding: 8px; text-align: left; border-bottom: 1px solid #e5e7eb; }
 .pair { display: flex; justify-content: space-between; gap: 12px; text-align: left; width: 100%; border: 0; border-bottom: 1px solid #e5e7eb; border-radius: 0; }
 .pair:hover { background: #f9fafb; }
 .pair small { display: block; color: #6b7280; margin-top: 4px; }
+.bracket-chart-wrap { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+.bracket-chart { width: 180px; height: 180px; border-radius: 50%; border: 1px solid #d1d5db; }
+.bracket-legend { display: grid; gap: 8px; min-width: 180px; }
+.bracket-legend div { display: grid; grid-template-columns: 14px 110px 1fr; align-items: center; gap: 8px; }
+.bracket-swatch { width: 14px; height: 14px; border-radius: 3px; }
 @media (max-width: 800px) { .panel { padding: 18px; } }

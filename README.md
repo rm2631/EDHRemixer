@@ -59,6 +59,9 @@ This application consists of two main components:
    are cached separately; clearing a deck removes both variants. A binder is
    cached only after all pages load successfully. Cached data is used for
    reshuffling, not redundancy analysis, and may include outdated prices.
+   If Moxfield rejects a fetch, the reshuffle reports the HTTP status and
+   affected collection; binder errors also identify the page. A 403 can mean
+   the request is blocked or the collection is inaccessible.
 
 To migrate data from the standalone analyzer, choose its
 `data\collection.json` to fetch cards again, or `data\decks.json` to restore
@@ -164,7 +167,7 @@ This application is configured for deployment on Render using the `render.yaml` 
 
 No additional environment variables are required for basic operation. All Moxfield API calls are made server-side.
 
-- `LOG_LEVEL` (optional, default `INFO`) - Console log verbosity (`DEBUG`, `INFO`, `WARNING`, `ERROR`). Outbound calls to Moxfield and EDHRec are logged at `INFO` (URL, status, latency); `DEBUG` also shows cache hits and low-level HTTP library logs.
+- `LOG_LEVEL` (optional, default `INFO`) - Console log verbosity (`DEBUG`, `INFO`, `WARNING`, `ERROR`). Outbound calls to Moxfield and EDHRec log a request ID, URL, attempt, status and latency. Binder logs include page progress; failed responses also log selected diagnostic headers. Response bodies and other headers are not logged. `DEBUG` also enables low-level HTTP library logs.
 
 ## API Endpoints
 

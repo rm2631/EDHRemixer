@@ -52,6 +52,17 @@
   </section>
 
   <section class="panel">
+    <h2>Moxfield bracket distribution</h2>
+    <p>Based on Moxfield's <code>autoBracket</code> value for the decks selected to inspect.</p>
+    <div class="bracket-chart-wrap" *ngIf="bracketCounts.length">
+      <div class="bracket-chart" [style.background]="bracketGradient" role="img" [attr.aria-label]="'Bracket distribution for ' + inspectDecks.length + ' inspected decks'"></div>
+      <div class="bracket-legend">
+        <div *ngFor="let item of bracketCounts"><span class="bracket-swatch" [style.background]="item.color"></span><strong>{{ item.label }}</strong><span>{{ item.count }} deck{{ item.count === 1 ? '' : 's' }}</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
     <h2>Inspected deck summary</h2>
     <p>Ranked by average Jaccard similarity to the selected comparison decks. Basic lands and self-comparisons are excluded; higher scores mean greater similarity.</p>
     <div class="actions">
@@ -59,16 +70,17 @@
     </div>
     <div class="summary-wrap">
       <table>
-        <thead><tr><th scope="col">Inspected deck</th><th scope="col">Comparisons</th><th scope="col">Average</th><th scope="col">Minimum</th><th scope="col">Maximum</th></tr></thead>
+        <thead><tr><th scope="col">Inspected deck</th><th scope="col">Bracket</th><th scope="col">Comparisons</th><th scope="col">Average</th><th scope="col">Minimum</th><th scope="col">Maximum</th></tr></thead>
         <tbody>
           <tr *ngFor="let summary of deckSummaries">
             <th scope="row">{{ summary.deck.name }}</th>
+            <td>{{ bracketLabel(summary.deck) }}</td>
             <td>{{ summary.comparisons }}</td>
             <td>{{ summary.average === null ? '—' : (summary.average | number:'1.1-1') + '%' }}</td>
             <td>{{ summary.min === null ? '—' : (summary.min | number:'1.1-1') + '%' }}</td>
             <td>{{ summary.max === null ? '—' : (summary.max | number:'1.1-1') + '%' }}</td>
           </tr>
-          <tr *ngIf="!deckSummaries.length"><td colspan="5">No inspected decks selected.</td></tr>
+          <tr *ngIf="!deckSummaries.length"><td colspan="6">No inspected decks selected.</td></tr>
         </tbody>
       </table>
     </div>

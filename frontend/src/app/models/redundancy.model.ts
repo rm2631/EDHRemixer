@@ -3,6 +3,7 @@ export interface DeckMetadata {
   name: string;
   folder: string;
   format: string | null;
+  autoBracket?: number | null;
 }
 
 export interface DeckWithCards extends DeckMetadata {

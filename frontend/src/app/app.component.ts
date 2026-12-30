@@ -18,6 +18,7 @@ type SortColumn = 'name' | 'url' | 'type';
 })
 export class AppComponent {
   @ViewChild('resultsDialog') resultsDialog?: ElementRef<HTMLDialogElement>;
+  private messageTimer?: ReturnType<typeof setTimeout>;
   title = 'Collection Manager';
   collections: Collection[] = [];
   url: string = '';
@@ -270,6 +271,9 @@ export class AppComponent {
   }
 
   confirmReshuffle(): void {
+    clearTimeout(this.messageTimer);
+    this.errorMessage = '';
+    this.successMessage = '';
     this.showReshuffleReview = false;
     this.loading = true;
     this.loadingMessage = 'Reshuffling collections…';
@@ -289,7 +293,6 @@ export class AppComponent {
         }`;
         this.loading = false;
         this.loadingMessage = '';
-        this.clearMessages();
       },
     });
   }
@@ -354,7 +357,8 @@ export class AppComponent {
   }
 
   clearMessages(): void {
-    setTimeout(() => {
+    clearTimeout(this.messageTimer);
+    this.messageTimer = setTimeout(() => {
       this.errorMessage = '';
       this.successMessage = '';
     }, 5000);

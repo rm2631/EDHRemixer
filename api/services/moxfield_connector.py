@@ -29,6 +29,8 @@ class MoxfieldConnector:
     @staticmethod
     def _get(url: str, what: str, id: str, params: dict | None = None, **request_options):
         retries = MoxfieldConnector.RETRIES
+        request_options.setdefault("timeout", 15)
+        page = f" page {params['pageNumber']}" if params and "pageNumber" in params else ""
         for attempt in range(1, retries + 1):
             try:
                 response = logged_get(
@@ -45,13 +47,20 @@ class MoxfieldConnector:
                     return response
             except Exception:
                 if attempt == retries:
+                    logger.exception("Could not fetch %s%s (id=%s)", what, page, id)
                     raise
             if attempt < retries:
                 delay = 2 * attempt + random.uniform(0, 1.5)
-                logger.warning("Retrying %s fetch in %.1fs (id=%s)", what, delay, id)
+                logger.warning(
+                    "Retrying %s%s fetch in %.1fs (id=%s, next attempt %d/%d)",
+                    what, page, delay, id, attempt + 1, retries,
+                )
                 sleep(delay)
-        logger.error("Giving up fetching %s (id=%s)", what, id)
-        raise RuntimeError(f"Failed to fetch {what}")
+        logger.error("Giving up fetching %s%s (id=%s)", what, page, id)
+        message = f"Moxfield returned HTTP {response.status_code} while fetching {what}{page} (id={id}) after {retries} attempts."
+        if response.status_code == 403:
+            message += " The request may be blocked or the collection may not be accessible."
+        raise RuntimeError(message)
 
     @staticmethod
     def get_deck_details(id: str) -> dict:
@@ -134,10 +143,15 @@ class MoxfieldConnector:
                 base_url.format(id=id), "binder content", id, params=dict(params)
             )
 
-            new_cards = response.json()["data"]
+            payload = response.json()
+            new_cards = payload["data"]
             cards.extend(new_cards)
+            logger.info(
+                "Loaded binder %s page %d/%d: %d entries (%d total)",
+                id, pageNumber, payload["totalPages"], len(new_cards), len(cards),
+            )
 
-            if response.json()["totalPages"] == pageNumber or not new_cards:
+            if payload["totalPages"] == pageNumber or not new_cards:
                 break
             pageNumber += 1
             params["pageNumber"] = pageNumber

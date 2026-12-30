@@ -17,6 +17,13 @@ class RedundancyTests(unittest.TestCase):
         result = self.client.post("/api/redundancy/import", json={"decks": self.decks})
         self.assertEqual(result.status_code, 200)
         self.assertEqual([d["folder"] for d in result.json["decks"]], ["Active", "Unsorted"])
+        self.assertEqual([d["autoBracket"] for d in result.json["decks"]], [None, None])
+        bracket_result = self.client.post(
+            "/api/redundancy/import",
+            json={"decks": [{**self.decks[0], "autoBracket": 3}]},
+        )
+        self.assertEqual(bracket_result.status_code, 200)
+        self.assertEqual(bracket_result.json["decks"][0]["autoBracket"], 3)
         for decks in ([], [self.decks[0], self.decks[0]], [{"publicId": "../bad", "name": "Bad"}]):
             self.assertEqual(self.client.post("/api/redundancy/import", json={"decks": decks}).status_code, 400)
 
@@ -28,11 +35,12 @@ class RedundancyTests(unittest.TestCase):
             "companions": {"cards": {}},
             "sideboard": {"cards": {"a": entry("Sol Ring", 2)}},
             "maybeboard": {"cards": {"a": entry("Maybe", 1)}},
-        }}
+        }, "autoBracket": 2}
         with patch("services.redundancy.MoxfieldConnector.get_deck_details", return_value=payload) as get:
             response = self.client.post("/api/redundancy/deck", json=self.decks[0])
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["cards"], {"Island": 4, "Sol Ring": 3, "Commander": 1, "Maybe": 1})
+        self.assertEqual(response.json["autoBracket"], 2)
         get.assert_called_once_with("a")
         with patch("services.redundancy.MoxfieldConnector.get_deck_details", return_value={}):
             self.assertEqual(self.client.post("/api/redundancy/deck", json=self.decks[0]).status_code, 502)

@@ -10,9 +10,9 @@ describe('RedundancyComponent', () => {
   let component: RedundancyComponent;
   let api: jasmine.SpyObj<ApiService>;
   const decks: DeckMetadata[] = [
-    { publicId: 'a', name: 'Alpha', folder: 'A', format: null },
-    { publicId: 'b', name: 'Beta', folder: 'B', format: null },
-    { publicId: 'c', name: 'Gamma', folder: 'B', format: null },
+    { publicId: 'a', name: 'Alpha', folder: 'A', format: null, autoBracket: 1 },
+    { publicId: 'b', name: 'Beta', folder: 'B', format: null, autoBracket: 2 },
+    { publicId: 'c', name: 'Gamma', folder: 'B', format: null, autoBracket: 2 },
   ];
   const report: RedundancyReport = {
     decks: decks.map((deck) => ({ ...deck, cards: { 'sol ring': 1 }, cardCount: 1, uniqueCardCount: 1 })),
@@ -175,6 +175,20 @@ describe('RedundancyComponent', () => {
     expect(component.pairs).toEqual([]);
   });
 
+  it('shows auto brackets and summarizes the inspected bracket distribution', () => {
+    component.report = report;
+    component.inspectFolders = new Set(['A', 'B']);
+    component.compareFolders = new Set(['A', 'B']);
+    component.recompute();
+    expect(component.bracketLabel(report.decks[0])).toBe('Bracket 1');
+    expect(component.bracketLabel(report.decks[1])).toBe('Bracket 2');
+    expect(component.bracketCounts).toEqual([
+      jasmine.objectContaining({ label: 'Bracket 1', count: 1 }),
+      jasmine.objectContaining({ label: 'Bracket 2', count: 2 }),
+    ]);
+    expect(component.bracketGradient).toContain('#34d399');
+  });
+
   it('summarizes each inspected deck against selected comparison decks', () => {
     component.report = {
       ...report,
@@ -193,7 +207,7 @@ describe('RedundancyComponent', () => {
     fixture.detectChanges();
     const firstRow = fixture.nativeElement.querySelector('.summary-wrap tbody tr') as HTMLTableRowElement;
     expect(Array.from(firstRow.cells).map((cell) => cell.textContent?.trim()))
-      .toEqual(['Beta', '2', '25.0%', '10.0%', '40.0%']);
+      .toEqual(['Beta', 'Bracket 2', '2', '25.0%', '10.0%', '40.0%']);
 
     component.compareFolders = new Set(['A']);
     component.recompute();
@@ -209,9 +223,9 @@ describe('RedundancyComponent', () => {
     expect(component.deckSummaries.map(({ deck }) => deck.name)).toEqual(['Gamma', 'Beta', 'Alpha']);
     const rows = fixture.nativeElement.querySelectorAll('.summary-wrap tbody tr') as NodeListOf<HTMLTableRowElement>;
     expect(Array.from(rows[0].cells).map((cell) => cell.textContent?.trim()))
-      .toEqual(['Gamma', '1', '0.0%', '0.0%', '0.0%']);
+      .toEqual(['Gamma', 'Bracket 2', '1', '0.0%', '0.0%', '0.0%']);
     expect(Array.from(rows[2].cells).map((cell) => cell.textContent?.trim()))
-      .toEqual(['Alpha', '0', '—', '—', '—']);
+      .toEqual(['Alpha', 'Bracket 1', '0', '—', '—', '—']);
 
     component.inspectFolders.clear();
     component.recompute();

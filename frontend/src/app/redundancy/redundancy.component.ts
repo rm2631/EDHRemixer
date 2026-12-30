@@ -27,6 +27,13 @@ interface DeckSummary {
   max: number | null;
 }
 
+interface BracketCount {
+  bracket: number | null;
+  label: string;
+  count: number;
+  color: string;
+}
+
 @Component({
   selector: 'app-redundancy',
   standalone: true,
@@ -62,6 +69,8 @@ export class RedundancyComponent implements OnInit {
   deckSummaries: DeckSummary[] = [];
   maxSimilarity = 0;
   repeated: { name: string; count: number }[] = [];
+  bracketCounts: BracketCount[] = [];
+  bracketGradient = 'conic-gradient(#d1d5db 0 100%)';
 
   constructor(private api: ApiService) {}
 
@@ -331,6 +340,7 @@ export class RedundancyComponent implements OnInit {
     this.repeated = [...counts].filter(([, count]) => count > 1)
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 100);
+    this.buildBracketChart(this.inspectDecks);
     if (this.selectedPair) {
       this.selectedPair = pairs.get(this.pairKey(this.selectedPair.leftId, this.selectedPair.rightId)) ?? null;
     }
@@ -346,6 +356,40 @@ export class RedundancyComponent implements OnInit {
         || a.deck.name.localeCompare(b.deck.name)
         || a.deck.publicId.localeCompare(b.deck.publicId);
     });
+  }
+
+  bracketLabel(deck: DeckMetadata): string {
+    return deck.autoBracket == null ? 'Unknown' : `Bracket ${deck.autoBracket}`;
+  }
+
+  private buildBracketChart(decks: DeckMetadata[]): void {
+    const colors = ['#60a5fa', '#34d399', '#fbbf24', '#fb7185', '#a78bfa', '#9ca3af'];
+    const counts = new Map<number | null, number>();
+    for (const deck of decks) {
+      const bracket = deck.autoBracket == null ? null : deck.autoBracket;
+      counts.set(bracket, (counts.get(bracket) ?? 0) + 1);
+    }
+    this.bracketCounts = [...counts.entries()]
+      .sort(([left], [right]) => left === null ? 1 : right === null ? -1 : left - right)
+      .map(([bracket, count]) => ({
+        bracket,
+        label: bracket == null ? 'Unknown' : `Bracket ${bracket}`,
+        count,
+        color: bracket == null ? '#9ca3af' : (colors[bracket - 1] ?? colors[5]),
+      }));
+    const total = decks.length;
+    if (!total) {
+      this.bracketGradient = 'conic-gradient(#d1d5db 0 100%)';
+      return;
+    }
+    let start = 0;
+    const stops: string[] = [];
+    for (const item of this.bracketCounts) {
+      const end = start + item.count / total * 100;
+      stops.push(`${item.color} ${start.toFixed(2)}% ${end.toFixed(2)}%`);
+      start = end;
+    }
+    this.bracketGradient = `conic-gradient(${stops.join(', ')})`;
   }
 
   private pairKey(left: string, right: string): string {
